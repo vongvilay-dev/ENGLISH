@@ -1,4 +1,3 @@
-
 const STORAGE_KEY = 'vong_english_studio_v1';
 const LAYOUT_STORAGE_KEY = 'vong_english_layout_v1';
 const DAILY_PACK_CACHE_KEY = 'vong_english_daily_pack_v9';
@@ -573,3 +572,22 @@ if (typeof window.showToast !== 'function') {
   };
 }
 
+if (typeof window.getAllItemsSafe !== 'function') {
+  window.getAllItemsSafe = function getAllItemsSafeFallback() {
+    if (typeof getAllItems === 'function') return getAllItems() || [];
+    return Array.isArray(window.VOCAB_9000) ? window.VOCAB_9000 : [];
+  };
+}
+
+if (typeof window.buildQuizQuestions !== 'function') {
+  window.buildQuizQuestions = function buildQuizQuestionsFallback(count = 10) {
+    const items = window.getAllItemsSafe();
+    return items.slice(0, count).map((item, idx) => ({
+      id: item?.id || idx,
+      prompt: item?.en || item?.word || `Q${idx + 1}`,
+      answer: item?.trans?.[state.lang] || item?.meaning || item?.en || '',
+      options: [],
+      audioText: item?.en || '',
+    }));
+  };
+}
