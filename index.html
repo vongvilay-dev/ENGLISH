@@ -101,8 +101,8 @@
         </div>
 
         <!-- Sheet / JSON / Backup Controls -->
-        <button type="button" id="btn-sync-sheet" onclick="syncFromSheetAction()" class="shrink-0 whitespace-nowrap rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition">📊 Kéo từ Sheet</button>
-        <button type="button" id="btn-import-json" onclick="triggerImportJSON()" class="shrink-0 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/50 transition">📥 Nhập JSON</button>
+        <button type="button" id="btn-sync-sheet" onclick="syncFromSheetAction()" class="shrink-0 whitespace-nowrap rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition">📊 ດຶງຈາກຊີດ</button>
+        <button type="button" id="btn-import-json" onclick="triggerImportJSON()" class="shrink-0 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/50 transition">📥 ອິນຟອດເຈຊອນ</button>
         <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" onchange="importBackupJSON(event)" />
         <button type="button" onclick="exportBackupJSON()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-700 bg-black/75 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-900 transition">📤 Export</button>
         <button type="button" onclick="toggleLayoutInspector()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-700 bg-black/75 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-400/40 transition">🎛 Layout</button>
@@ -156,7 +156,6 @@
 
     <!-- Workspace Shell -->
     <div id="ai-workspace-shell" class="space-y-4">
-      <!-- Hidden Auto Layout Bar slot (kept for layout ordering) -->
       <div data-layout-id="auto-layout-bar" class="layout-widget is-hidden-widget"></div>
 
       <!-- XP & Streak Bar -->
@@ -294,7 +293,7 @@
         </section>
       </div>
 
-      <!-- AI Co-Pilot Dock (for Split Tutor / Inspector toggles) -->
+      <!-- AI Co-Pilot Dock -->
       <aside data-layout-id="ai-dock" class="layout-widget glass-panel space-y-3 rounded-2xl border p-4">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-bold text-white">AI Co-Pilot</h3>
@@ -327,7 +326,7 @@
       lo: {
         subtitle: 'ຫ້ອງຮຽນພາສາອັງກິດ 4 ພາສາ', days: 'ມື້', practiced: 'ຝຶກແລ້ວ', fc_known: 'ຈື່ແລ້ວ',
         tab_lessons: 'ບົດຮຽນ', tab_flashcards: 'ບັດຄຳ', tab_quiz: 'ແບບທົດສອບ', tab_phrasebook: 'ຄັງປະໂຫຍກ', tab_ai: 'ຜູ້ຊ່ວຍ AI',
-        daily_feed_title: 'ຄຳສັບປະຈຳວັນ', daily_feed_desc: 'ດຶງຈາກ API / Google Sheets / JSON', daily_shuffle: 'ໂຫຼດໃໝ່', daily_mark_all: 'ຝຶກທັງໝົດ',
+        daily_feed_title: 'ຄຳສັບປະຈຳວັນ', daily_feed_desc: '', daily_shuffle: 'ໂຫຼດໃໝ່', daily_mark_all: 'ຝຶກທັງໝົດ',
         listen: 'ຟັງ', mark_practiced: 'ບັນທຶກ', copy: 'ຄັດລອກ', copied: 'ຄັດລອກແລ້ວ',
         all_categories: 'ທຸກໝວດ', search_placeholder: 'ຄົ້ນຫາ...', lesson_search_placeholder: 'ຄົ້ນຫາບົດຮຽນ...',
         ai_placeholder: 'ພິມຄຳຖາມໃຫ້ AI...', ai_suggested_cat: 'AI ແນະນຳ', ai_cat_title: 'ຈັດໝວດ AI',
@@ -342,7 +341,7 @@
       th: {
         subtitle: 'พื้นที่เรียนภาษาอังกฤษ 4 ภาษา', days: 'วัน', practiced: 'ฝึกแล้ว', fc_known: 'จำได้',
         tab_lessons: 'บทเรียน', tab_flashcards: 'แฟลชการ์ด', tab_quiz: 'ควิซ', tab_phrasebook: 'คลังประโยค', tab_ai: 'ติวเตอร์ AI',
-        daily_feed_title: 'คำศัพท์ประจำวัน', daily_feed_desc: 'ดึงจาก API / Google Sheets / JSON', daily_shuffle: 'รีเฟรช', daily_mark_all: 'ฝึกทั้งหมด',
+        daily_feed_title: 'คำศัพท์ประจำวัน', daily_feed_desc: '', daily_shuffle: 'รีเฟรช', daily_mark_all: 'ฝึกทั้งหมด',
         listen: 'ฟัง', mark_practiced: 'บันทึก', copy: 'คัดลอก', copied: 'คัดลอกแล้ว',
         all_categories: 'ทุกหมวด', search_placeholder: 'ค้นหา...', lesson_search_placeholder: 'ค้นหาบทเรียน...',
         ai_placeholder: 'พิมพ์คำถามให้ AI...', ai_suggested_cat: 'AI แนะนำ', ai_cat_title: 'จัดหมวด AI',
@@ -357,7 +356,7 @@
       vi: {
         subtitle: 'Không gian học tiếng Anh 4 ngôn ngữ', days: 'ngày', practiced: 'đã luyện', fc_known: 'đã nhớ',
         tab_lessons: 'Bài học', tab_flashcards: 'Flashcard', tab_quiz: 'Trắc nghiệm', tab_phrasebook: 'Mẫu câu', tab_ai: 'Gia sư AI',
-        daily_feed_title: 'Từ vựng hôm nay', daily_feed_desc: 'Đồng bộ từ API / Google Sheets / JSON', daily_shuffle: 'Tải lại', daily_mark_all: 'Luyện hết',
+        daily_feed_title: 'Từ vựng hôm nay', daily_feed_desc: '', daily_shuffle: 'Tải lại', daily_mark_all: 'Luyện hết',
         listen: 'Nghe', mark_practiced: 'Đánh dấu', copy: 'Sao chép', copied: 'Đã sao chép',
         all_categories: 'Tất cả', search_placeholder: 'Tìm kiếm...', lesson_search_placeholder: 'Tìm bài học...',
         ai_placeholder: 'Hỏi gia sư AI...', ai_suggested_cat: 'AI gợi ý', ai_cat_title: 'Phân loại AI',
@@ -372,7 +371,7 @@
       en: {
         subtitle: '4-language English learning workspace', days: 'days', practiced: 'practiced', fc_known: 'known',
         tab_lessons: 'Lessons', tab_flashcards: 'Flashcards', tab_quiz: 'Quiz', tab_phrasebook: 'Phrasebook', tab_ai: 'AI Tutor',
-        daily_feed_title: 'Daily Words', daily_feed_desc: 'Synced from API / Google Sheets / JSON', daily_shuffle: 'Refresh', daily_mark_all: 'Practice All',
+        daily_feed_title: 'Daily Words', daily_feed_desc: '', daily_shuffle: 'Refresh', daily_mark_all: 'Practice All',
         listen: 'Listen', mark_practiced: 'Mark', copy: 'Copy', copied: 'Copied',
         all_categories: 'All', search_placeholder: 'Search...', lesson_search_placeholder: 'Search lessons...',
         ai_placeholder: 'Ask AI Tutor...', ai_suggested_cat: 'AI Suggested', ai_cat_title: 'AI Categorizer',
