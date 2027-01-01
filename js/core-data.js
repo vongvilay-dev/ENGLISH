@@ -1,3 +1,4 @@
+
 const STORAGE_KEY = 'vong_english_studio_v1';
 const LAYOUT_STORAGE_KEY = 'vong_english_layout_v1';
 const DAILY_PACK_CACHE_KEY = 'vong_english_daily_pack_v9';
@@ -286,26 +287,26 @@ async function batchTranslateDynamic(texts, lang) {
     }
   } catch { clearTimeout(timer); }
 
- const out = {};
-let cursor = 0;
-await Promise.all(Array.from({ length: Math.min(4, cleanList.length) }, async () => {
-  while (cursor < cleanList.length) {
-    const src = cleanList[cursor++];
-    const c = new AbortController();
-    const tm = setTimeout(() => c.abort(), 2500);
-    try {
-      const r = await fetch(
-        `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`,
-        { signal: c.signal }
-      );
-      clearTimeout(tm);
-      if (!r.ok) continue;
-      const j = await r.json();
-      const txt = Array.isArray(j?.[0]) ? j[0].map((row) => row?.[0] || '').join('') : '';
-      if (txt.trim()) out[src] = txt.trim();
-    } catch { clearTimeout(tm); }
-  }
-}));
+  const out = {};
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(4, cleanList.length) }, async () => {
+    while (cursor < cleanList.length) {
+      const src = cleanList[cursor++];
+      const c = new AbortController();
+      const tm = setTimeout(() => c.abort(), 2500);
+      try {
+        const r = await fetch(
+          `[https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$](https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$){encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`,
+          { signal: c.signal }
+        );
+        clearTimeout(tm);
+        if (!r.ok) continue;
+        const j = await r.json();
+        const txt = Array.isArray(j?.[0]) ? j[0].map((row) => row?.[0] || '').join('') : '';
+        if (txt.trim()) out[src] = txt.trim();
+      } catch { clearTimeout(tm); }
+    }
+  }));
 
   return out;
 }
@@ -552,3 +553,23 @@ async function syncDailyPackFromWorker(force = false) {
     return false;
   }
 }
+
+if (typeof window.showToast !== 'function') {
+  window.showToast = function showToast(msg) {
+    const toast = document.getElementById('toast');
+    const text = document.getElementById('toast-text');
+    if (!toast || !text) {
+      console.log('[Toast]', msg);
+      return;
+    }
+    text.textContent = msg;
+    toast.classList.remove('opacity-0', 'translate-y-4');
+    toast.classList.add('opacity-100', 'translate-y-0');
+    clearTimeout(window.showToast._timer);
+    window.showToast._timer = setTimeout(() => {
+      toast.classList.remove('opacity-100', 'translate-y-0');
+      toast.classList.add('opacity-0', 'translate-y-4');
+    }, 2200);
+  };
+}
+
