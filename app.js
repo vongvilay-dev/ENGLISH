@@ -4,6 +4,7 @@ const DAILY_PACK_CACHE_KEY = 'vong_english_daily_pack_v9';
 const TOPIC_IMG_CACHE_KEY = 'vong_topic_img_cache_v4';
 const TRANS_CACHE_KEY = 'vong_trans_cache_v2';
 const AI_WORKER_URL = 'https://multi-app-api.saisathomevongvilay.workers.dev';
+const GAS_USER_ID = 'vong-english-default';
 const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
 
 const topicImgMemoryCache = new Map();
@@ -17,6 +18,7 @@ let _ttsFallbackTimer = null;
 let _ttsPlaySeq = 0;
 let _autoTranslateRunning = false;
 let _audioUnlocked = false;
+let _gasSyncTimer = null;
 
 const state = {
   lang: 'lo',
@@ -33,7 +35,7 @@ const state = {
   dailyWords: [],
   remoteItems: [],
   dailyDateKey: '',
-  packSource: 'loading', // 'api' | 'ai-api' | 'cache' | 'vocab-9000' | 'empty'
+  packSource: 'loading',
   packError: '',
   aiCategories: {},
   aiCategorySource: 'rules',
@@ -469,34 +471,30 @@ function normalizeRemotePack(payload) {
     ? payload.dailyWords
     : Array.isArray(payload?.words)
       ? payload.words
-      : [];
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : [];
 
   const words = rawWords
-    .filter((w) => w && (w.en || w.word))
+    .filter((w) => w && (w.en || w.word || w['Word (EN)']))
     .slice(0, 20)
     .map((w, i) => {
-      const en = String(w.en || w.word).trim();
-      const ipa = String(w.ipa || '').trim();
+      const en = String(w.en ?? w.word ?? w['Word (EN)'] ?? '').trim();
+      const ipa = String(w.ipa ?? w.IPA ?? '').trim();
       const transObj = typeof w.trans === 'object' && w.trans ? w.trans : {};
-      const meaning = String(w.meaning || w.translation || '').trim();
+      const lo = String(transObj.lo ?? w.Lao ?? w.LO ?? w.meaning ?? w.translation ?? '').trim();
+      const th = String(transObj.th ?? w.Thai ?? w.TH ?? w.meaning ?? w.translation ?? '').trim();
+      const vi = String(transObj.vi ?? w.Vietnamese ?? w.VI ?? w.meaning ?? w.translation ?? '').trim();
+      const enMeaning = String(transObj.en ?? w.meaning ?? w.translation ?? en).trim();
+      const noteText = String(w.note?.lo ?? w.note ?? w.Note ?? w.Level ?? ipa ?? '').trim();
       return {
-        id: String(w.id || `api-dw-${i}`),
+        id: String(w.id ?? w.No ?? w._row ?? `api-dw-${i}`),
         en,
         ipa,
-        image: String(w.image || w.imageUrl || w.thumbnail || '').trim(),
-        category: 'Daily Life',
-        trans: {
-          lo: String(transObj.lo || meaning || '').trim(),
-          th: String(transObj.th || meaning || '').trim(),
-          vi: String(transObj.vi || meaning || '').trim(),
-          en: String(transObj.en || meaning || '').trim(),
-        },
-        note: {
-          lo: String(w.note?.lo || ipa || '').trim(),
-          th: String(w.note?.th || ipa || '').trim(),
-          vi: String(w.note?.vi || ipa || '').trim(),
-          en: String(w.note?.en || ipa || '').trim(),
-        },
+        image: String(w.image ?? w.Image ?? w.imageUrl ?? w.thumbnail ?? '').trim(),
+        category: String(w.category ?? w.Category ?? w.Level ?? 'Daily Life'),
+        trans: { lo, th, vi, en: enMeaning },
+        note: { lo: noteText, th: noteText, vi: noteText, en: noteText },
       };
     });
 
@@ -511,32 +509,112 @@ function normalizeRemotePack(payload) {
     : ['All', 'Daily Life', 'Travel', 'Work & Tech', 'Phrases'];
 
   const items = rawItems
-    .filter((it) => it && it.en)
+    .filter((it) => it && (it.en || it.word || it['Word (EN)']))
     .map((it, i) => {
+      const en = String(it.en ?? it.word ?? it['Word (EN)']).trim();
       const transObj = typeof it.trans === 'object' && it.trans ? it.trans : {};
       const noteObj = typeof it.note === 'object' && it.note ? it.note : {};
+      const catRaw = String(it.category ?? it.Category ?? it.Level ?? 'Daily Life');
+      const noteFallback = String(noteObj.lo ?? it.note ?? it.Note ?? it.Level ?? it.ipa ?? it.IPA ?? '').trim();
       return {
-        id: String(it.id || `api-it-${i}`),
-        category: validCategories.includes(it.category) ? it.category : 'Daily Life',
-        en: String(it.en).trim(),
-        ipa: String(it.ipa || '').trim(),
-        image: String(it.image || it.imageUrl || it.thumbnail || '').trim(),
+        id: String(it.id ?? it.No ?? it._row ?? `api-it-${i}`),
+        category: validCategories.includes(catRaw) ? catRaw : 'Daily Life',
+        en,
+        ipa: String(it.ipa ?? it.IPA ?? '').trim(),
+        image: String(it.image ?? it.Image ?? it.imageUrl ?? it.thumbnail ?? '').trim(),
         trans: {
-          lo: String(transObj.lo || '').trim(),
-          th: String(transObj.th || '').trim(),
-          vi: String(transObj.vi || '').trim(),
-          en: String(transObj.en || '').trim(),
+          lo: String(transObj.lo ?? it.Lao ?? it.LO ?? '').trim(),
+          th: String(transObj.th ?? it.Thai ?? it.TH ?? '').trim(),
+          vi: String(transObj.vi ?? it.Vietnamese ?? it.VI ?? '').trim(),
+          en: String(transObj.en ?? en).trim(),
         },
         note: {
-          lo: String(noteObj.lo || '').trim(),
-          th: String(noteObj.th || '').trim(),
-          vi: String(noteObj.vi || '').trim(),
-          en: String(noteObj.en || '').trim(),
+          lo: String(noteObj.lo ?? noteFallback).trim(),
+          th: String(noteObj.th ?? noteFallback).trim(),
+          vi: String(noteObj.vi ?? noteFallback).trim(),
+          en: String(noteObj.en ?? noteFallback).trim(),
         },
       };
     });
 
   return { words, items };
+}
+
+async function syncFromAppsScript(dateKey) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const url = `${AI_WORKER_URL}/api/gas?action=pack&lang=${encodeURIComponent(state.lang)}&date=${encodeURIComponent(dateKey)}`;
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const raw = await res.json();
+    const normalized = normalizeRemotePack(raw);
+    if (normalized.words.length || normalized.items.length) {
+      if (normalized.words.length) state.dailyWords = normalized.words;
+      if (normalized.items.length) state.remoteItems = normalized.items;
+      state.packSource = 'gas';
+      state.packError = '';
+      return normalized;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadProgressFromAppsScript() {
+  try {
+    const res = await fetch(
+      `${AI_WORKER_URL}/api/gas?action=progress&userId=${encodeURIComponent(GAS_USER_ID)}`,
+      { cache: 'no-store' }
+    );
+    if (!res.ok) return;
+    const data = await res.json();
+    const p = data?.progress;
+    if (!p) return;
+    const remoteXp = Number(p.xp || 0);
+    const remoteStreak = Number(p.streak || 1);
+    const remotePracticed = Array.isArray(p.practicedIds) ? p.practicedIds : [];
+    let changed = false;
+    if (remoteXp > (state.xp || 0)) {
+      state.xp = remoteXp;
+      changed = true;
+    }
+    if (remoteStreak > (state.streak || 1)) {
+      state.streak = remoteStreak;
+      changed = true;
+    }
+    if (remotePracticed.length > (state.practicedIds || []).length) {
+      state.practicedIds = Array.from(new Set([...(state.practicedIds || []), ...remotePracticed]));
+      changed = true;
+    }
+    if (changed) {
+      saveState({ skipGasSync: true });
+      renderXP();
+    }
+  } catch {}
+}
+
+function scheduleGasProgressSync() {
+  clearTimeout(_gasSyncTimer);
+  _gasSyncTimer = setTimeout(async () => {
+    try {
+      await fetch(`${AI_WORKER_URL}/api/gas`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_progress',
+          progress: {
+            userId: GAS_USER_ID,
+            xp: state.xp || 0,
+            streak: state.streak || 1,
+            practicedIds: (state.practicedIds || []).slice(-300),
+          },
+        }),
+      });
+    } catch {}
+  }, 1500);
 }
 
 async function generatePackViaAIAPI(dateKey) {
@@ -624,6 +702,20 @@ async function syncDailyPackFromWorker(force = false) {
     throw new Error('Empty API pack');
   } catch (err) {
     state.packError = err?.message || 'API error';
+
+    const gasPack = await syncFromAppsScript(todayKey);
+    if (gasPack) {
+      try {
+        localStorage.setItem(DAILY_PACK_CACHE_KEY, JSON.stringify({
+          dateKey: todayKey,
+          words: state.dailyWords.slice(0, 50),
+          items: state.remoteItems.slice(0, 200),
+        }));
+      } catch {}
+      hydrateMissingTranslationsFromAI();
+      return true;
+    }
+
     const aiPack = await generatePackViaAIAPI(todayKey);
     if (aiPack.words.length || aiPack.items.length) {
       if (aiPack.words.length) state.dailyWords = aiPack.words;
@@ -816,7 +908,7 @@ function loadState() {
   }
 }
 
-function saveState() {
+function saveState(opts = {}) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       lang: state.lang,
@@ -834,6 +926,7 @@ function saveState() {
     }));
     localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(state.layout));
   } catch {}
+  if (!opts.skipGasSync) scheduleGasProgressSync();
 }
 
 function awardXP(amount) {
@@ -941,7 +1034,7 @@ function aiDecideLayout(notify = false) {
   state.layout.manualOverride = false;
   state.layout.lastReason = decision.reason;
   state.layout.lastScore = decision.score;
-  saveState();
+  saveState({ skipGasSync: true });
   applyLayoutConfig();
   if (notify) showToast(`AI Layout: ${I18N[state.lang]?.presets?.[decision.mode] || decision.mode} (${decision.score}%)`);
 }
@@ -959,17 +1052,17 @@ function selectLayoutPreset(mode) {
   state.layout.manualOverride = true;
   state.layout.lastReason = `Manual preset: ${I18N[state.lang]?.presets?.[mode] || mode}`;
   state.layout.lastScore = 95;
-  saveState();
+  saveState({ skipGasSync: true });
   applyLayoutConfig();
 }
 
-function setLayoutDensity(density) { state.layout.density = density; state.layout.manualOverride = true; saveState(); applyLayoutConfig(); }
-function setLayoutAccent(accent) { state.layout.accent = accent; state.layout.manualOverride = true; saveState(); applyLayoutConfig(); }
+function setLayoutDensity(density) { state.layout.density = density; state.layout.manualOverride = true; saveState({ skipGasSync: true }); applyLayoutConfig(); }
+function setLayoutAccent(accent) { state.layout.accent = accent; state.layout.manualOverride = true; saveState({ skipGasSync: true }); applyLayoutConfig(); }
 function toggleWidgetVisibility(widgetId) {
   if (widgetId === 'auto-layout-bar') return;
   const set = new Set(state.layout.hiddenWidgets || []);
   if (set.has(widgetId)) set.delete(widgetId); else set.add(widgetId);
-  state.layout.hiddenWidgets = Array.from(set); state.layout.manualOverride = true; saveState(); applyLayoutConfig();
+  state.layout.hiddenWidgets = Array.from(set); state.layout.manualOverride = true; saveState({ skipGasSync: true }); applyLayoutConfig();
 }
 function resetLayoutConfig() { localStorage.removeItem(LAYOUT_STORAGE_KEY); aiDecideLayout(true); }
 function toggleLayoutInspector(force) {
@@ -1056,7 +1149,7 @@ function openTab(tabName) {
   state.tab = tabName;
   state.telemetry.tabSwitches = (state.telemetry.tabSwitches || 0) + 1;
   state.telemetry.lastActiveTab = tabName;
-  saveState();
+  saveState({ skipGasSync: true });
   ['lessons', 'flashcards', 'quiz', 'phrasebook', 'ai'].forEach((name) => {
     const sec = document.getElementById(`section-${name}`);
     if (sec) sec.classList.toggle('hidden', name !== tabName);
@@ -1221,7 +1314,7 @@ function bindGlobalSpeakDelegation() {
 
 function setSpeed(speed) {
   state.speed = speed;
-  saveState();
+  saveState({ skipGasSync: true });
   const n = document.getElementById('speed-normal');
   const s = document.getElementById('speed-slow');
   if (n) n.className = `speed-btn rounded-lg px-3 py-1.5 font-semibold transition ${speed === 1.0 ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-900'}`;
@@ -1249,7 +1342,7 @@ function renderCategoryPills() {
 
 function selectCategory(cat) {
   state.category = cat;
-  saveState();
+  saveState({ skipGasSync: true });
   renderCategoryPills();
   renderLessons();
 }
@@ -1260,13 +1353,15 @@ function renderDailyWordsFeed() {
   const words = state.dailyWords || [];
   const sourceLabel = state.packSource === 'api'
     ? 'API Live'
-    : state.packSource === 'ai-api'
-      ? 'AI Generated'
-      : state.packSource === 'cache'
-        ? 'API Cache'
-        : state.packSource === 'vocab-9000'
-          ? 'Vocab 9000 Fallback'
-          : `API Required${state.packError ? ` (${state.packError})` : ''}`;
+    : state.packSource === 'gas'
+      ? 'Google Sheets (GAS)'
+      : state.packSource === 'ai-api'
+        ? 'AI Generated'
+        : state.packSource === 'cache'
+          ? 'API Cache'
+          : state.packSource === 'vocab-9000'
+            ? 'Vocab 9000 Fallback'
+            : `API Required${state.packError ? ` (${state.packError})` : ''}`;
 
   wrap.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
@@ -1453,7 +1548,7 @@ function renderFlashcard() {
 function flipFlashcard() {
   state.flashcards.flipped = !state.flashcards.flipped;
   state.telemetry.flashcardFlips = (state.telemetry.flashcardFlips || 0) + 1;
-  saveState();
+  saveState({ skipGasSync: true });
   renderFlashcard();
 }
 function nextFlashcard() {
@@ -1461,7 +1556,7 @@ function nextFlashcard() {
   if (!len) return;
   state.flashcards.index = (state.flashcards.index + 1) % len;
   state.flashcards.flipped = false;
-  saveState();
+  saveState({ skipGasSync: true });
   renderFlashcard();
 }
 function prevFlashcard() {
@@ -1469,7 +1564,7 @@ function prevFlashcard() {
   if (!len) return;
   state.flashcards.index = (state.flashcards.index - 1 + len) % len;
   state.flashcards.flipped = false;
-  saveState();
+  saveState({ skipGasSync: true });
   renderFlashcard();
 }
 function markFlashcard(status) {
@@ -1770,7 +1865,7 @@ async function askAITutor() {
   const btn = document.getElementById('ai-send-btn');
   const prompt = (promptEl?.value || '').trim() || 'Travel English';
   state.telemetry.aiPrompts = (state.telemetry.aiPrompts || 0) + 1;
-  saveState();
+  saveState({ skipGasSync: true });
   if (btn) btn.disabled = true;
   if (statusEl) statusEl.textContent = 'Connecting to Auto Online AI...';
   const result = await callAIWorker(prompt);
@@ -1892,7 +1987,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.querySelectorAll('.lang-btn').forEach((btn) => btn.addEventListener('click', async () => {
     state.lang = btn.dataset.lang;
-    saveState();
+    saveState({ skipGasSync: true });
     applyI18n();
     await syncDailyPackFromWorker(false);
     await hydrateMissingTranslationsFromAI();
@@ -1930,6 +2025,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   openTab(state.tab || 'lessons');
   applyI18n();
 
+  await loadProgressFromAppsScript();
   await syncDailyPackFromWorker(false);
   await hydrateMissingTranslationsFromAI();
   state.quiz.questions = buildQuizQuestions();
@@ -1941,3 +2037,4 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setTimeout(() => { if (!state.layout.manualOverride) aiDecideLayout(false); }, 1200);
 });
+
