@@ -295,7 +295,8 @@ async function batchTranslateDynamic(texts, lang) {
       const c = new AbortController();
       const tm = setTimeout(() => c.abort(), 2500);
       try {
-        const r = await fetch(`[https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$](https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$){encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`, { signal: c.signal });
+        const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`, { signal: c.signal });
+
         clearTimeout(tm);
         if (!r.ok) continue;
         const j = await r.json();
