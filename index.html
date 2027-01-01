@@ -1,42 +1,333 @@
 <!DOCTYPE html>
-<html lang="lo">
+<html lang="lo" data-lang="lo" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vong Daily AI Pack — Vocab 9000</title>
+  <title>Vong English Studio — Dark Mode</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Lao:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Noto Sans Lao', 'Noto Sans Thai', 'Inter', 'Noto Sans', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <main class="vocab-app">
-    <header class="vocab-toolbar">
-      <input
-        id="vocab-search"
-        type="search"
-        placeholder="ຄົ້ນຫາຄຳສັບ, ຄວາມໝາຍ, ລະດັບ..."
-        autocomplete="off"
-      />
-      <select id="vocab-level">
-        <option value="">ທຸກລະດັບ</option>
-      </select>
-      <select id="vocab-page-size">
-        <option value="25">25 / ໜ້າ</option>
-        <option value="50" selected>50 / ໜ້າ</option>
-        <option value="100">100 / ໜ້າ</option>
-      </select>
-    </header>
+<body class="min-h-screen flex flex-col bg-[#050811] text-slate-100 antialiased relative">
+  <canvas id="ai-bg-canvas" aria-hidden="true"></canvas>
+  <div class="ai-orb ai-orb-cyan" aria-hidden="true"></div>
+  <div class="ai-orb ai-orb-violet" aria-hidden="true"></div>
 
-    <p id="vocab-info" class="vocab-info">ກຳລັງໂຫຼດ...</p>
-    <div id="vocab-list" class="vocab-list"></div>
+  <header class="sticky top-0 z-40 border-b border-slate-800/90 glass-panel">
+    <div class="mx-auto max-w-6xl px-4 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ai-accent-btn text-white shadow-lg">📘</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-base font-bold tracking-tight text-white truncate">Vong English</span>
+              <span class="shrink-0 whitespace-nowrap rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-300 ring-1 ring-cyan-400/30">Dark Studio</span>
+            </div>
+            <p id="ui-subtitle" class="text-xs text-slate-400 truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar max-w-full">
+          <div class="flex shrink-0 items-center gap-2 rounded-xl border border-slate-800 bg-black/70 px-3 py-1.5 text-xs whitespace-nowrap">
+            <span class="flex items-center gap-1 font-semibold text-amber-300">🔥 <span id="streak-count">1</span><span id="ui-days" class="text-slate-400 font-normal">d</span></span>
+            <span class="h-3.5 w-px bg-slate-800"></span>
+            <span class="flex items-center gap-1 font-semibold text-cyan-300">⚡ <span id="xp-count">0</span> XP</span>
+          </div>
+          <div class="flex shrink-0 items-center rounded-xl border border-slate-800 bg-black/70 p-1 text-xs whitespace-nowrap" role="group" aria-label="Language switcher">
+            <button type="button" data-lang="lo" class="lang-btn shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition">ລາວ</button>
+            <button type="button" data-lang="th" class="lang-btn shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition">ไทย</button>
+            <button type="button" data-lang="vi" class="lang-btn shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition">Tiếng Việt</button>
+            <button type="button" data-lang="en" class="lang-btn shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition">EN</button>
+          </div>
+        </div>
+      </div>
 
-    <nav class="vocab-pagination">
-      <button id="vocab-prev" type="button">ກ່ອນໜ້າ</button>
-      <span id="vocab-page-label">1 / 1</span>
-      <button id="vocab-next" type="button">ຖັດໄປ</button>
-    </nav>
+      <nav class="mt-3 flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Main sections">
+        <button type="button" data-tab="lessons" class="tab-btn flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"><span>📘</span><span data-i18n="tab_lessons">Lessons</span></button>
+        <button type="button" data-tab="flashcards" class="tab-btn flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"><span>🃏</span><span data-i18n="tab_flashcards">Flashcards</span></button>
+        <button type="button" data-tab="quiz" class="tab-btn flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"><span>🎯</span><span data-i18n="tab_quiz">Quiz</span></button>
+        <button type="button" data-tab="phrasebook" class="tab-btn flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"><span>💬</span><span data-i18n="tab_phrasebook">Phrasebook</span></button>
+        <button type="button" data-tab="ai" class="tab-btn flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition"><span>🤖</span><span data-i18n="tab_ai">AI Tutor</span></button>
+      </nav>
+    </div>
+  </header>
+
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 opacity-0 transition-all duration-300">
+    <div class="rounded-xl border border-cyan-400/40 bg-black/95 px-4 py-2.5 text-sm font-medium text-cyan-200 shadow-xl backdrop-blur">
+      <span id="toast-text"></span>
+    </div>
+  </div>
+
+  <main id="ai-layout-root" data-layout-mode="bento" data-density="comfortable" data-accent="cyan-violet" class="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+    <div id="ai-workspace-shell">
+      <section data-layout-id="auto-layout-bar" class="layout-widget hidden rounded-2xl border glass-panel p-4 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ai-accent-btn text-sm font-bold text-white">✦</span>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold text-white" data-i18n="layout_bar_title">AI Auto-Layout</h2>
+                <span id="active-layout-badge" class="shrink-0 whitespace-nowrap rounded-md bg-cyan-500/15 px-2 py-0.5 text-[11px] font-semibold text-cyan-300 ring-1 ring-cyan-400/30">Bento Grid</span>
+              </div>
+              <p id="ai-layout-reason-inline" class="text-xs text-slate-400"></p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="aiDecideLayout(true)" class="shrink-0 whitespace-nowrap rounded-xl ai-accent-btn px-3.5 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95 transition">🧠 <span data-i18n="let_ai_decide">Let AI Decide</span></button>
+            <button type="button" onclick="toggleLayoutInspector()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-800 bg-black/75 px-3 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50 transition">📐 <span data-i18n="layout_inspector">Inspector</span></button>
+          </div>
+        </div>
+        <div id="layout-presets-row" class="mt-3 flex gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+      </section>
+
+      <section data-layout-id="xp-bar" class="layout-widget rounded-2xl border glass-panel p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="level-label" class="rounded-md bg-indigo-500/20 px-2 py-0.5 font-semibold text-indigo-300">Level 1</span>
+            <span class="text-slate-600">•</span>
+            <span id="mastered-summary" class="text-slate-400"></span>
+          </div>
+          <span id="xp-progress-text" class="font-mono text-cyan-300">0 / 100 XP</span>
+        </div>
+        <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
+          <div id="xp-bar" class="h-full rounded-full ai-accent-btn transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </section>
+
+      <div data-layout-id="active-section" class="layout-widget space-y-6">
+        <section id="section-lessons" class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-white sm:text-2xl" data-i18n="lessons_title">Interactive Lessons</h2>
+              <p class="text-sm text-slate-400" data-i18n="lessons_desc">Listen, inspect IPA phonetics, and practice real-world sentences.</p>
+            </div>
+            <div class="flex items-center gap-2 rounded-xl border border-slate-800 bg-black/75 p-1 text-xs shrink-0 whitespace-nowrap">
+              <span class="px-2 text-slate-400" data-i18n="speed_label">Speed:</span>
+              <button id="speed-normal" type="button" class="speed-btn rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white transition">1.0x</button>
+              <button id="speed-slow" type="button" class="speed-btn rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-slate-900 transition">0.65x</button>
+            </div>
+          </div>
+          <div id="category-pills" class="flex flex-wrap gap-2"></div>
+          <div class="flex flex-wrap items-center gap-2 rounded-2xl border glass-panel px-4 py-3">
+            <div class="relative flex-1 min-w-[210px]">
+              <input id="lesson-search" type="text" oninput="setLessonSearch(this.value)" class="w-full rounded-xl border border-slate-800 bg-black/85 px-4 py-2 pr-9 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none" />
+              <button id="lesson-search-clear" type="button" onclick="clearLessonSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+            </div>
+            <span id="lesson-search-count" class="rounded-lg bg-black/80 px-2.5 py-1.5 font-mono text-xs text-cyan-300 ring-1 ring-slate-800"></span>
+          </div>
+          <div id="ai-cat-bar" class="hidden flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-500/30 glass-panel px-4 py-3 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-lg bg-indigo-500/20 px-2.5 py-1 font-semibold text-indigo-200 ring-1 ring-indigo-400/30">✦ <span data-i18n="ai_cat_title">AI Categories</span></span>
+              <span id="ai-cat-summary" class="text-slate-400"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="runAICategorizer(true)" class="shrink-0 whitespace-nowrap rounded-xl ai-accent-btn px-3 py-1.5 font-semibold text-white hover:opacity-95 transition">🧠 <span data-i18n="ai_recategorize">Re-categorize</span></button>
+              <button type="button" onclick="resetAICategories()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-800 bg-black/80 px-3 py-1.5 font-semibold text-slate-300 hover:text-white transition" data-i18n="reset_layout">Reset</button>
+            </div>
+          </div>
+          <div id="lessons-grid" class="grid gap-4 sm:grid-cols-2"></div>
+          <div id="daily-feed-section" class="mt-8 space-y-4 rounded-2xl border border-cyan-500/25 glass-panel p-5"></div>
+        </section>
+
+        <section id="section-flashcards" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-white sm:text-2xl" data-i18n="fc_title">3D Flashcards</h2>
+              <p class="text-sm text-slate-400" data-i18n="fc_desc">Tap or press Space to flip. Use arrow keys to navigate.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs whitespace-nowrap">
+              <span class="rounded-lg bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-300 ring-1 ring-emerald-500/30"><span data-i18n="fc_known">Known</span>: <span id="fc-known-count">0</span></span>
+              <span class="rounded-lg bg-amber-500/15 px-3 py-1.5 font-semibold text-amber-300 ring-1 ring-amber-500/30"><span data-i18n="fc_review">Review</span>: <span id="fc-review-count">0</span></span>
+            </div>
+          </div>
+          <div class="mx-auto max-w-2xl">
+            <div class="perspective-1200 h-80 cursor-pointer" onclick="flipFlashcard()">
+              <div id="flashcard-inner" class="preserve-3d relative h-full w-full transition-transform duration-500">
+                <div class="backface-hidden absolute inset-0 flex flex-col justify-between rounded-3xl border glass-panel p-5 sm:p-6 shadow-xl">
+                  <div class="flex items-center justify-between text-xs">
+                    <span id="fc-category-badge" class="rounded-lg bg-cyan-500/15 px-2.5 py-1 font-semibold text-cyan-300"></span>
+                    <div class="flex items-center gap-2">
+                      <span id="fc-status-pill" class="rounded-full px-2.5 py-0.5 text-[11px] font-medium"></span>
+                      <span id="fc-counter" class="font-mono text-slate-400"></span>
+                    </div>
+                  </div>
+                  <div class="text-center">
+                    <div data-img-wrap class="mx-auto mb-3 max-w-md overflow-hidden rounded-xl border border-slate-800/80 bg-black/70">
+                      <img id="fc-visual" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="hidden h-24 w-full object-cover" />
+                    </div>
+                    <p id="fc-front-text" class="text-xl font-bold text-white sm:text-2xl"></p>
+                    <p id="fc-front-ipa" class="ipa mt-1.5 text-xs text-slate-400 sm:text-sm"></p>
+                  </div>
+                  <div class="flex items-center justify-between text-xs text-slate-400">
+                    <button type="button" onclick="event.stopPropagation(); speakCurrentFlashcard()" class="shrink-0 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-500">🔊 <span data-i18n="listen">Listen</span></button>
+                    <span data-i18n="tap_to_flip">Tap card to flip</span>
+                  </div>
+                </div>
+                <div class="backface-hidden rotate-y-180 absolute inset-0 flex flex-col justify-between rounded-3xl border border-indigo-500/50 bg-[#070b14] p-6 sm:p-8 shadow-xl">
+                  <div class="text-xs font-semibold uppercase tracking-wider text-indigo-300" data-i18n="translation">Translation</div>
+                  <div class="space-y-2 text-center">
+                    <p id="fc-back-trans" class="text-xl font-bold text-white sm:text-2xl"></p>
+                    <p class="text-xs uppercase tracking-wider text-cyan-300" data-i18n="practice_note">Practice Note</p>
+                    <p id="fc-back-note" class="text-sm text-slate-300"></p>
+                  </div>
+                  <div class="text-right text-xs text-slate-400" data-i18n="tap_to_flip">Tap card to flip</div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <button type="button" onclick="prevFlashcard()" class="rounded-xl border border-slate-800 bg-black/80 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-900 transition" data-i18n="prev">← Prev</button>
+              <button type="button" onclick="markFlashcard('review')" class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-200 hover:bg-amber-500/25 transition" data-i18n="review_again">Review again</button>
+              <button type="button" onclick="markFlashcard('known')" class="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/25 transition" data-i18n="know_it">Know it ✓</button>
+              <button type="button" onclick="nextFlashcard()" class="rounded-xl border border-slate-800 bg-black/80 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-900 transition" data-i18n="next">Next →</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="section-quiz" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-white sm:text-2xl" data-i18n="quiz_title">Interactive Quiz</h2>
+              <p class="text-sm text-slate-400" data-i18n="quiz_desc">Multiple-choice and listening challenges to earn XP.</p>
+            </div>
+            <div class="flex items-center gap-3 rounded-xl border border-slate-800 bg-black/80 px-4 py-2 text-sm whitespace-nowrap">
+              <span class="text-slate-400" data-i18n="score">Score</span>: <span id="quiz-score" class="font-bold text-cyan-300">0</span> <span class="text-slate-600">/</span> <span id="quiz-total" class="font-mono text-slate-300">0</span>
+            </div>
+          </div>
+          <div id="quiz-card" class="mx-auto max-w-2xl rounded-3xl border glass-panel p-6 sm:p-8 shadow-xl"></div>
+        </section>
+
+        <section id="section-phrasebook" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-white sm:text-2xl" data-i18n="pb_title">Phrasebook</h2>
+              <p class="text-sm text-slate-400" data-i18n="pb_desc">Search and copy phrases with 4-language translations.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="exportBackupJSON()" class="hidden shrink-0 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3.5 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-600/35 transition">⬇ <span data-i18n="export_json">Export JSON</span></button>
+              <label class="hidden shrink-0 whitespace-nowrap cursor-pointer rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition">
+                ⬆ <span data-i18n="import_json">Import JSON</span>
+                <input type="file" accept="application/json" class="hidden" onchange="importBackupJSON(event)" />
+              </label>
+            </div>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <input id="pb-search" type="text" oninput="renderPhrasebook()" class="sm:col-span-2 rounded-xl border border-slate-800 bg-black/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none" />
+            <select id="pb-category" onchange="renderPhrasebook()" class="rounded-xl border border-slate-800 bg-black/85 px-4 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"></select>
+          </div>
+          <div id="phrasebook-list" class="space-y-3"></div>
+        </section>
+
+        <section id="section-ai" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-white sm:text-2xl" data-i18n="ai_title">AI English Tutor</h2>
+              <p class="text-sm text-slate-400" data-i18n="ai_desc">Auto Online AI via Cloudflare Worker — no API key required.</p>
+            </div>
+            <span id="ai-online-badge" class="shrink-0 whitespace-nowrap rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">Auto Online AI</span>
+          </div>
+          <div class="grid gap-4 lg:grid-cols-3">
+            <div class="lg:col-span-1 space-y-3 rounded-2xl border glass-panel p-5">
+              <div class="rounded-xl border border-slate-800/80 bg-black/60 px-3.5 py-2.5 text-xs text-slate-300">
+                Auto Online AI syncs daily packs
+              </div>
+              <label class="block pt-1 text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="ai_topic_label">Topic or Question</label>
+              <textarea id="ai-prompt" rows="4" class="w-full rounded-xl border border-slate-800 bg-black/85 p-3 text-sm text-white placeholder-slate-500 focus:border-indigo-400 focus:outline-none"></textarea>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="presetAIPrompt('Travel')" class="rounded-lg border border-slate-800 bg-black/80 px-2.5 py-1 text-xs text-cyan-200 hover:border-cyan-400/50">Travel</button>
+                <button type="button" onclick="presetAIPrompt('Interview')" class="rounded-lg border border-slate-800 bg-black/80 px-2.5 py-1 text-xs text-violet-200 hover:border-violet-400/50">Interview</button>
+                <button type="button" onclick="presetAIPrompt('IoT')" class="rounded-lg border border-slate-800 bg-black/80 px-2.5 py-1 text-xs text-indigo-200 hover:border-indigo-400/50">IoT</button>
+              </div>
+              <button id="ai-send-btn" type="button" onclick="askAITutor()" class="w-full rounded-xl ai-accent-btn px-4 py-3 text-sm font-semibold text-white shadow-lg hover:opacity-95 transition">✨ <span data-i18n="ai_generate">Generate Lesson</span></button>
+            </div>
+            <div class="lg:col-span-2 flex flex-col justify-between rounded-2xl border glass-panel p-6">
+              <div>
+                <div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-cyan-300">AI Response</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="speakAIOutput()" class="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition">🔊 <span data-i18n="listen">Listen</span></button>
+                    <button type="button" onclick="copyAIOutput()" class="shrink-0 whitespace-nowrap rounded-lg border border-slate-800 bg-black/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-900 transition" data-i18n="copy">Copy</button>
+                  </div>
+                </div>
+                <div id="ai-output" data-lang="lo" class="ai-markdown mt-4 text-sm text-slate-200"></div>
+              </div>
+              <div id="ai-status" class="mt-4 text-xs text-slate-400"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside data-layout-id="ai-dock" class="layout-widget hidden rounded-2xl border border-violet-500/35 glass-panel p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-violet-300" data-i18n="dock_title">AI Co-Pilot Dock</span>
+          <button type="button" onclick="openTab('ai')" class="text-xs font-semibold text-cyan-300 hover:underline" data-i18n="tab_ai">AI Tutor</button>
+        </div>
+        <textarea id="dock-prompt" rows="3" class="w-full rounded-xl border border-slate-800 bg-black/85 p-2.5 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"></textarea>
+        <button type="button" onclick="askDockTutor()" class="w-full rounded-xl ai-accent-btn px-3 py-2 text-xs font-semibold text-white">✨ <span data-i18n="ai_generate">Generate Lesson</span></button>
+        <div id="dock-output" data-lang="lo" class="ai-markdown max-h-56 overflow-y-auto rounded-xl border border-slate-800/80 bg-black/75 p-3 text-xs text-slate-200"></div>
+      </aside>
+    </div>
   </main>
 
+  <aside id="layout-inspector-drawer" class="fixed bottom-4 right-4 z-50 hidden w-[min(92vw,380px)] rounded-2xl border border-cyan-400/40 glass-panel p-5 shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div>
+        <h3 class="text-sm font-bold text-white" data-i18n="inspector_heading">AI Layout Inspector</h3>
+        <p id="inspector-score-line" class="text-[11px] text-cyan-300"></p>
+      </div>
+      <button type="button" onclick="toggleLayoutInspector(false)" class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:text-white">✕</button>
+    </div>
+    <div class="mt-3 space-y-3 text-xs">
+      <div class="rounded-xl border border-slate-800/90 bg-black/75 p-3">
+        <div class="font-semibold text-slate-300" data-i18n="inspector_why">Why AI chose this layout</div>
+        <p id="inspector-rationale" class="mt-1 text-slate-400 leading-relaxed"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1" data-i18n="density_label">Density</label>
+          <select id="layout-density-select" onchange="setLayoutDensity(this.value)" class="w-full rounded-lg border border-slate-800 bg-black/85 px-2.5 py-1.5 text-white">
+            <option value="compact">Compact</option>
+            <option value="comfortable">Comfortable</option>
+            <option value="spacious">Spacious</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1" data-i18n="accent_label">Accent Theme</label>
+          <select id="layout-accent-select" onchange="setLayoutAccent(this.value)" class="w-full rounded-lg border border-slate-800 bg-black/85 px-2.5 py-1.5 text-white">
+            <option value="cyan-violet">Cyan &amp; Violet</option>
+            <option value="emerald-teal">Emerald &amp; Teal</option>
+            <option value="amber-rose">Amber &amp; Rose</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <div class="text-[11px] text-slate-400 mb-1.5" data-i18n="widgets_label">Widget Visibility</div>
+        <div id="layout-widget-toggles" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button type="button" onclick="exportLayoutJSON()" class="flex-1 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 font-semibold text-cyan-200 hover:bg-cyan-500/25">⬇ <span data-i18n="export_layout">Export Layout</span></button>
+        <button type="button" onclick="resetLayoutConfig()" class="rounded-xl border border-slate-800 bg-black/80 px-3 py-2 font-semibold text-slate-300 hover:bg-slate-900" data-i18n="reset_layout">Reset</button>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="relative z-10 border-t border-slate-800/90 py-5 text-center text-xs text-slate-500">
+    Vong English Studio • Dark Mode • Modular 4-File Build
+  </footer>
+
   <script src="./data.js"></script>
-  <script src="./vocab_9000.js"></script>
-  <script src="./app.js" defer></script>
+  <script src="./app.js"></script>
 </body>
 </html>
