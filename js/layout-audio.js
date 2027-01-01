@@ -277,13 +277,23 @@ function bindGlobalSpeakDelegation() {
   if (document.body.dataset.speakBound === '1') return;
   document.body.dataset.speakBound = '1';
   document.addEventListener('click', (e) => {
+    const copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      copyText(copyBtn.getAttribute('data-copy') || '');
+      return;
+    }
+
     const btn = e.target.closest('[data-speak]');
     if (!btn) return;
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault();
+    e.stopPropagation();
     const raw = btn.getAttribute('data-speak') || '';
     try { speak(decodeURIComponent(raw)); } catch { speak(raw); }
   });
 }
+
 
 function setSpeed(speed) {
   state.speed = speed; saveState({ skipGasSync: true });
