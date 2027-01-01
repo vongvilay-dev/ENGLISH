@@ -166,7 +166,7 @@ html[data-lang="en"],
 
 [data-layout-mode="bento"] [data-layout-id="xp-bar"] { grid-column: span 12 / span 12; }
 [data-layout-mode="split-tutor"] [data-layout-id="active-section"] { grid-column: span 7 / span 7; }
-[data-layout-mode="split-tutor"] [data-layout-id="ai-dock"] { grid-column: span 5 / span 5; display: block !important; }
+[data-layout-mode="split-tutor"] [data-layout-id="ai-dock"]:not(.is-hidden-widget) { grid-column: span 5 / span 5; display: block; }
 [data-layout-mode="zen-reader"] [data-layout-id="active-section"] { max-width: 56rem; width: 100%; margin-inline: auto; }
 
 .ai-accent-btn { background-image: linear-gradient(90deg, var(--ai-accent-from), var(--ai-accent-to)); }
@@ -177,10 +177,10 @@ html[data-lang="en"],
   max-width: 100%;
 }
 #fc-visual {
-  max-height: clamp(140px, 28svh, 240px);
+  max-height: clamp(120px, 24svh, 220px);
 }
 #flashcard-inner {
-  min-height: clamp(240px, 38svh, 360px);
+  min-height: clamp(260px, 38svh, 360px);
 }
 
 .ai-markdown {
