@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vong Daily AI Pack — Vocab 9000</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="vocab-app">
+    <header class="vocab-toolbar">
+      <input
+        id="vocab-search"
+        type="search"
+        placeholder="ຄົ້ນຫາຄຳສັບ, ຄວາມໝາຍ, ລະດັບ..."
+        autocomplete="off"
+      />
+      <select id="vocab-level">
+        <option value="">ທຸກລະດັບ</option>
+      </select>
+      <select id="vocab-page-size">
+        <option value="25">25 / ໜ້າ</option>
+        <option value="50" selected>50 / ໜ້າ</option>
+        <option value="100">100 / ໜ້າ</option>
+      </select>
+    </header>
+
+    <p id="vocab-info" class="vocab-info">ກຳລັງໂຫຼດ...</p>
+    <div id="vocab-list" class="vocab-list"></div>
+
+    <nav class="vocab-pagination">
+      <button id="vocab-prev" type="button">ກ່ອນໜ້າ</button>
+      <span id="vocab-page-label">1 / 1</span>
+      <button id="vocab-next" type="button">ຖັດໄປ</button>
+    </nav>
+  </main>
+
+  <script src="./data.js"></script>
+  <script src="./vocab_9000.js"></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
