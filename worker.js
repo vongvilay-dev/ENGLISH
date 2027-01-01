@@ -25,7 +25,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token, Range",
-  "Access-Control-Expose-Headers": "Content-Disposition, Content-Length, Content-Type, X-TTS-Source",
+  "Access-Control-Expose-Headers": "Content-Disposition, Content-Length, Content-Type, X-TTS-Source, X-Pack-Refreshed",
 };
 const MIME_MAP = {
   ".js": "application/javascript; charset=utf-8",
@@ -443,6 +443,7 @@ async function handleGetEnglishPack(url, env) {
       ...CORS_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": force ? "no-store" : "public, max-age=600",
+      ...(force ? { "X-Pack-Refreshed": "1" } : {}),
     },
   });
 }
@@ -538,6 +539,32 @@ async function handleBatchTranslate(request, env) {
         } catch {
           clearTimeout(timer);
         }
+      }
+    }
+  }
+
+  const stillMissing = missing.filter((src) => !translations[src]);
+  if (stillMissing.length) {
+    for (const src of stillMissing.slice(0, 20)) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      try {
+        const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`;
+        const r = await fetch(gUrl, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!r.ok) continue;
+        const j = await r.json();
+        const txt = Array.isArray(j?.[0]) ? j[0].map((row) => row?.[0] || "").join("") : "";
+        if (txt.trim()) {
+          translations[src] = txt.trim();
+          if (hasStorage) {
+            await kvPut(env, `tr_v1:${lang}:${hashText(src.toLowerCase())}`, txt.trim(), {
+              expirationTtl: 60 * 60 * 24 * 7,
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        clearTimeout(timer);
       }
     }
   }
@@ -647,11 +674,19 @@ async function fetchDatamuseWords(topic, dateStr, seedNum = 0) {
 
 async function fetchDictionaryExamples(words) {
   const map = new Map();
-  await Promise.all(
-    words.slice(0, 20).map(async (w) => {
+  const slice = words.slice(0, 20);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < slice.length) {
+      const w = slice[cursor++];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
       try {
-        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`);
-        if (!res.ok) return;
+        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`, {
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) continue;
         const json = await res.json();
         const entry = Array.isArray(json) ? json[0] : null;
         const ipa = entry?.phonetic || entry?.phonetics?.find((p) => p?.text)?.text || "";
@@ -666,9 +701,12 @@ async function fetchDictionaryExamples(words) {
           if (example) break;
         }
         map.set(w, { ipa, example });
-      } catch {}
-    })
-  );
+      } catch {
+        clearTimeout(timer);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(5, slice.length) }, worker));
   return map;
 }
 
@@ -764,6 +802,8 @@ async function generatePackWithGemini(env, dateStr, lang, topic, seedWords) {
   let lastError = "Gemini request failed";
 
   for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -774,8 +814,10 @@ async function generatePackWithGemini(env, dateStr, lang, topic, seedWords) {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
           }),
+          signal: controller.signal,
         }
       );
+      clearTimeout(timer);
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
@@ -791,6 +833,7 @@ async function generatePackWithGemini(env, dateStr, lang, topic, seedWords) {
       }
       lastError = `${model} returned invalid words schema`;
     } catch (err) {
+      clearTimeout(timer);
       lastError = `${model}: ${err?.message || "network error"}`;
     }
   }
