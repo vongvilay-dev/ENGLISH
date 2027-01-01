@@ -382,17 +382,21 @@
         cats: { All: 'All', 'Daily Life': 'Daily Life', Travel: 'Travel', 'Work & Tech': 'Work & Tech', Phrases: 'Phrases' },
         presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
         widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
-           },
+      },
     };
+    window.I18N = I18N;
   </script>
 
   <script>
+    window.APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyoirWAGJaK6m8q4uoEisA9NKhBlkwwx-4_52XEURn4os6OuNd4s5YzgMrQjXCrMOFk/exec';
+    try {
+      localStorage.setItem('apps_script_url', window.APPS_SCRIPT_URL);
+    } catch (_) {}
     window.VOCAB_9000 = window.VOCAB_9000 || [];
   </script>
-  <script src="js/core-data.js?v=20270102"></script>
-  <script src="js/data.js?v=20270102"></script>
-  <script src="js/study-views.js?v=20270102"></script>
-  <script src="js/layout-audio.js?v=20270102"></script>
-  <script src="js/ai-init.js?v=20270102"></script>
+  <script src="js/core-data.js?v=20270102b"></script>
+  <script src="js/study-views.js?v=20270102b"></script>
+  <script src="js/layout-audio.js?v=20270102b"></script>
+  <script src="js/ai-init.js?v=20270102b"></script>
 </body>
 </html>
