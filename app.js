@@ -33,7 +33,7 @@ const state = {
   dailyWords: [],
   remoteItems: [],
   dailyDateKey: '',
-  packSource: 'loading', // 'api' | 'ai-api' | 'cache' | 'empty'
+  packSource: 'loading', // 'api' | 'ai-api' | 'cache' | 'vocab-9000' | 'empty'
   packError: '',
   aiCategories: {},
   aiCategorySource: 'rules',
@@ -62,10 +62,70 @@ function getTodayKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+function normalizeVocab9000Entry(raw, idx) {
+  if (typeof raw === 'string') {
+    const en = raw.trim();
+    return {
+      id: `v9k-${idx}`,
+      category: 'Daily Life',
+      en,
+      ipa: '',
+      image: '',
+      trans: { lo: '', th: '', vi: '', en },
+      note: { lo: '', th: '', vi: '', en: '' },
+    };
+  }
+  const en = String(raw?.en ?? raw?.word ?? raw?.term ?? raw?.vocab ?? '').trim();
+  const meaning = String(raw?.meaning ?? raw?.translation ?? raw?.definition ?? '').trim();
+  const transObj = typeof raw?.trans === 'object' && raw.trans ? raw.trans : {};
+  const noteObj = typeof raw?.note === 'object' && raw.note ? raw.note : {};
+  const ipa = String(raw?.ipa ?? raw?.phonetic ?? '').trim();
+
+  return {
+    id: String(raw?.id ?? `v9k-${idx}`),
+    category: String(raw?.category ?? raw?.pos ?? 'Daily Life'),
+    en,
+    ipa,
+    image: String(raw?.image ?? raw?.imageUrl ?? raw?.thumbnail ?? '').trim(),
+    trans: {
+      lo: String(transObj.lo ?? meaning ?? '').trim(),
+      th: String(transObj.th ?? meaning ?? '').trim(),
+      vi: String(transObj.vi ?? meaning ?? '').trim(),
+      en: String(transObj.en ?? meaning ?? en).trim(),
+    },
+    note: {
+      lo: String(noteObj.lo ?? ipa ?? '').trim(),
+      th: String(noteObj.th ?? ipa ?? '').trim(),
+      vi: String(noteObj.vi ?? ipa ?? '').trim(),
+      en: String(noteObj.en ?? ipa ?? '').trim(),
+    },
+  };
+}
+
+function getVocab9000List() {
+  const candidates = [
+    typeof VOCAB_9000 !== 'undefined' ? VOCAB_9000 : undefined,
+    typeof vocab_9000 !== 'undefined' ? vocab_9000 : undefined,
+    typeof window !== 'undefined' ? window.VOCAB_9000 : undefined,
+    typeof window !== 'undefined' ? window.vocab_9000 : undefined,
+  ];
+  for (const c of candidates) {
+    const arr = Array.isArray(c) ? c : (c?.items || c?.words);
+    if (Array.isArray(arr) && arr.length) {
+      return arr
+        .filter((x) => x && (typeof x === 'string' ? x.trim() : (x.en || x.word || x.term || x.vocab)))
+        .map(normalizeVocab9000Entry);
+    }
+  }
+  return [];
+}
+
 function getBaseLessons() {
   const remote = Array.isArray(state.remoteItems) ? state.remoteItems : [];
+  if (remote.length) return remote;
   const local = typeof ITEMS !== 'undefined' && Array.isArray(ITEMS) ? ITEMS : [];
-  return remote.length ? remote : local;
+  if (local.length) return local;
+  return getVocab9000List();
 }
 
 function getAllItems() {
@@ -378,7 +438,7 @@ async function hydrateMissingTranslationsFromAI() {
         .map((it) => String(it?.en || '').trim())
         .filter((en) => en && !getItemTransForLang({ en }, state.lang))
     )
-  );
+  ).slice(0, 200);
   if (!missing.length) return;
 
   _autoTranslateRunning = true;
@@ -554,8 +614,8 @@ async function syncDailyPackFromWorker(force = false) {
       try {
         localStorage.setItem(DAILY_PACK_CACHE_KEY, JSON.stringify({
           dateKey: todayKey,
-          words: state.dailyWords,
-          items: state.remoteItems,
+          words: state.dailyWords.slice(0, 50),
+          items: state.remoteItems.slice(0, 200),
         }));
       } catch {}
       hydrateMissingTranslationsFromAI();
@@ -573,19 +633,31 @@ async function syncDailyPackFromWorker(force = false) {
       try {
         localStorage.setItem(DAILY_PACK_CACHE_KEY, JSON.stringify({
           dateKey: todayKey,
-          words: state.dailyWords,
-          items: state.remoteItems,
+          words: state.dailyWords.slice(0, 50),
+          items: state.remoteItems.slice(0, 200),
         }));
       } catch {}
       hydrateMissingTranslationsFromAI();
       return true;
     }
-    if (!state.dailyWords.length && typeof DAILY_WORDS !== 'undefined' && Array.isArray(DAILY_WORDS)) {
-      state.dailyWords = DAILY_WORDS.slice(0, 20);
+
+    const vocab9000 = getVocab9000List();
+    if (!state.dailyWords.length) {
+      if (typeof DAILY_WORDS !== 'undefined' && Array.isArray(DAILY_WORDS) && DAILY_WORDS.length) {
+        state.dailyWords = DAILY_WORDS.slice(0, 20);
+      } else if (vocab9000.length) {
+        state.dailyWords = vocab9000.slice(0, 20);
+        state.packSource = 'vocab-9000';
+      }
+    }
+    if (!state.remoteItems.length && vocab9000.length) {
+      state.remoteItems = vocab9000;
+      state.packSource = 'vocab-9000';
     }
     if (!state.dailyWords.length && !state.remoteItems.length) {
       state.packSource = 'empty';
     }
+    hydrateMissingTranslationsFromAI();
     return false;
   }
 }
@@ -599,7 +671,7 @@ async function shuffleDailyWords() {
   renderFlashcard();
   renderQuiz();
   renderPhrasebook();
-  showToast(synced ? `${t('daily_shuffle')} (${state.packSource})` : `API unavailable: ${state.packError || 'retry'}`);
+  showToast(synced ? `${t('daily_shuffle')} (${state.packSource})` : `Fallback (${state.packSource}): ${state.packError || 'retry'}`);
 }
 
 function practiceAllDailyWords() {
@@ -1192,7 +1264,9 @@ function renderDailyWordsFeed() {
       ? 'AI Generated'
       : state.packSource === 'cache'
         ? 'API Cache'
-        : `API Required${state.packError ? ` (${state.packError})` : ''}`;
+        : state.packSource === 'vocab-9000'
+          ? 'Vocab 9000 Fallback'
+          : `API Required${state.packError ? ` (${state.packError})` : ''}`;
 
   wrap.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
@@ -1273,7 +1347,8 @@ function renderLessons() {
   if (!filtered.length) {
     grid.innerHTML = `<div class="sm:col-span-2 rounded-2xl border border-slate-800 bg-black/75 p-8 text-center text-sm text-slate-400">${escapeHTML(t('no_search_results'))}</div>`;
   } else {
-    grid.innerHTML = filtered.map((item) => {
+    const visibleItems = filtered.slice(0, 120);
+    grid.innerHTML = visibleItems.map((item) => {
       const practiced = state.practicedIds.includes(item.id);
       const aiMeta = state.aiCategories[item.id];
       const effCat = getEffectiveCategory(item);
@@ -1414,7 +1489,7 @@ function speakCurrentFlashcard() {
 function buildQuizQuestions() {
   const all = getAllItems();
   const pool = all.filter((it) => Boolean(getItemTrans(it)));
-  const src = pool.length >= 4 ? pool : all;
+  const src = (pool.length >= 4 ? pool : all).slice(0, 50);
   if (!src.length) return [];
   return src.map((item, i) => {
     const distractors = src.filter((x) => x.id !== item.id).sort(() => Math.random() - 0.5).slice(0, 3);
@@ -1533,7 +1608,7 @@ function renderPhrasebook() {
       item.ipa.toLowerCase().includes(q) ||
       allTrans.includes(q);
     return catOk && textOk;
-  });
+  }).slice(0, 120);
 
   list.innerHTML = rows.map((item) => {
     const imgSrc = getExternalImageURL(item);
