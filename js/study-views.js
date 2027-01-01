@@ -11,7 +11,8 @@
     'bookmarks',
     'notes',
     'quizStats',
-    'appsScriptUrl'
+    'appsScriptUrl',
+    'flashcardIndex'
   ];
 
   const state = window.state || (window.state = {
@@ -27,7 +28,8 @@
     quizStats: { correct: 0, total: 0 },
     activeCategory: 'ALL',
     searchQuery: '',
-    appsScriptUrl: ''
+    appsScriptUrl: '',
+    flashcardIndex: 0
   });
 
   let listenersBound = false;
@@ -113,6 +115,7 @@
         case 'level':
         case 'streak':
         case 'xp':
+        case 'flashcardIndex':
           if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
             clean[key] = Math.floor(val);
           }
@@ -144,18 +147,33 @@
     ).trim();
   }
 
+  function extractVocabRows(parsed) {
+    if (!isPlainObject(parsed)) return [];
+    if (Array.isArray(parsed.vocabRows)) return parsed.vocabRows;
+    if (Array.isArray(parsed.items)) return parsed.items;
+    if (Array.isArray(parsed.rows)) return parsed.rows;
+    if (isPlainObject(parsed.payload)) {
+      if (Array.isArray(parsed.payload.vocabRows)) return parsed.payload.vocabRows;
+      if (Array.isArray(parsed.payload.items)) return parsed.payload.items;
+      if (Array.isArray(parsed.payload.rows)) return parsed.payload.rows;
+    }
+    return [];
+  }
+
   async function pushImportToAppsScript(parsedBackup) {
     const endpoint = getAppsScriptEndpoint();
     if (!endpoint) {
       return { ok: false, skipped: true, reason: 'missing_endpoint' };
     }
 
-    const safeState = sanitizeImportedState(parsedBackup.state || parsedBackup);
-    const vocabRows = Array.isArray(parsedBackup.vocabRows)
-      ? parsedBackup.vocabRows
-      : Array.isArray(parsedBackup.items)
-        ? parsedBackup.items
-        : [];
+    const rawState = isPlainObject(parsedBackup.state)
+      ? parsedBackup.state
+      : isPlainObject(parsedBackup.payload) && isPlainObject(parsedBackup.payload.state)
+        ? parsedBackup.payload.state
+        : parsedBackup;
+
+    const safeState = sanitizeImportedState(rawState);
+    const vocabRows = extractVocabRows(parsedBackup);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
@@ -227,23 +245,44 @@
 
     if (!file) return;
 
+    let localApplied = false;
+
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const safeState = sanitizeImportedState(parsed.state || parsed);
 
-      if (!Object.keys(safeState).length) {
-        throw new Error('ບໍ່ພົບຂໍ້ມູນ state ທີ່ຖືກຕ້ອງໃນໄຟລ໌ JSON');
+      const rawState = isPlainObject(parsed.state)
+        ? parsed.state
+        : isPlainObject(parsed.payload) && isPlainObject(parsed.payload.state)
+          ? parsed.payload.state
+          : parsed;
+
+      const safeState = sanitizeImportedState(rawState);
+      const vocabRows = extractVocabRows(parsed);
+      const hasState = Object.keys(safeState).length > 0;
+      const hasVocab = vocabRows.length > 0;
+
+      if (!hasState && !hasVocab) {
+        throw new Error('ບໍ່ພົບຂໍ້ມູນ state ຫຼື vocabRows/items ໃນໄຟລ໌ JSON');
       }
 
-      Object.assign(state, safeState);
-      if (state.appsScriptUrl) {
-        try {
-          localStorage.setItem('apps_script_url', state.appsScriptUrl);
-        } catch (_) {}
+      if (hasState) {
+        Object.assign(state, safeState);
+        if (state.appsScriptUrl) {
+          try {
+            localStorage.setItem('apps_script_url', state.appsScriptUrl);
+          } catch (_) {}
+        }
+        saveState();
+        renderAll();
+        localApplied = true;
       }
-      saveState();
-      renderAll();
+
+      if (hasVocab && Array.isArray(window.remoteItems)) {
+        window.remoteItems = [...window.remoteItems, ...vocabRows];
+        renderAll();
+        localApplied = true;
+      }
 
       const syncRes = await pushImportToAppsScript(parsed);
       if (syncRes && syncRes.skipped) {
@@ -253,7 +292,7 @@
       }
     } catch (err) {
       console.error('importBackupJSON error:', err);
-      if (state && state.progress) {
+      if (localApplied) {
         showToast('ອິມພອດໃນເຄື່ອງແລ້ວ ແຕ່ສົ່ງໄປ Google Sheets ບໍ່ສຳເລັດ');
       } else {
         showToast(`ອິມພອດ JSON ບໍ່ສຳເລັດ: ${err.message || err}`);
@@ -396,6 +435,43 @@
     `;
   }
 
+  if (typeof window.renderFlashcard !== 'function') {
+    window.renderFlashcard = function renderFlashcard() {
+      const container =
+        document.getElementById('flashcardContainer') ||
+        document.getElementById('flashcardsList');
+      if (!container) return;
+
+      const items = getAllItemsSafe();
+      if (!items.length) {
+        container.innerHTML = `<div class="empty-state">ບໍ່ມີຂໍ້ມູນ Flashcard</div>`;
+        return;
+      }
+
+      const idx = (Number(state.flashcardIndex) || 0) % items.length;
+      const item = items[idx];
+      const front = item.en || item.term || item.word || item.id;
+      const back =
+        item[state.lang] ||
+        (item.trans && item.trans[state.lang]) ||
+        item.meaning ||
+        item.lo ||
+        item.vi ||
+        '';
+
+      container.innerHTML = `
+        <div class="flashcard" data-action="flip-flashcard">
+          <div class="flashcard-front">${escapeHTML(front)}</div>
+          <div class="flashcard-back">${escapeHTML(back)}</div>
+          <div class="flashcard-actions">
+            <button type="button" data-action="prev-flashcard">ກ່ອນໜ້າ</button>
+            <button type="button" data-action="next-flashcard">ຖັດໄປ</button>
+          </div>
+        </div>
+      `;
+    };
+  }
+
   if (typeof window.renderPhrasebook !== 'function') {
     window.renderPhrasebook = function renderPhrasebook() {
       const container =
@@ -452,6 +528,28 @@
         return;
       }
 
+      const prevCard = e.target.closest('[data-action="prev-flashcard"]');
+      if (prevCard) {
+        const items = getAllItemsSafe();
+        if (items.length) {
+          state.flashcardIndex = ((Number(state.flashcardIndex) || 0) - 1 + items.length) % items.length;
+          saveState();
+          window.renderFlashcard();
+        }
+        return;
+      }
+
+      const nextCard = e.target.closest('[data-action="next-flashcard"]');
+      if (nextCard) {
+        const items = getAllItemsSafe();
+        if (items.length) {
+          state.flashcardIndex = ((Number(state.flashcardIndex) || 0) + 1) % items.length;
+          saveState();
+          window.renderFlashcard();
+        }
+        return;
+      }
+
       const quizOpt = e.target.closest('.quiz-option[data-option-id]');
       if (quizOpt) {
         const card = quizOpt.closest('.quiz-card');
@@ -495,6 +593,9 @@
     renderCategoryPills();
     renderLessons();
     renderQuiz();
+    if (typeof window.renderFlashcard === 'function') {
+      window.renderFlashcard();
+    }
     if (typeof window.renderPhrasebook === 'function') {
       window.renderPhrasebook();
     }
