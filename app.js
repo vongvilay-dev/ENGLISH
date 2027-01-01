@@ -563,6 +563,64 @@ async function syncFromAppsScript(dateKey) {
   }
 }
 
+async function syncFromSheetAction() {
+  const btn = document.getElementById('btn-sync-sheet');
+  const todayKey = getTodayKey();
+  state.dailyDateKey = todayKey;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang kéo Sheet...';
+  }
+  showToast('Đang kéo dữ liệu từ Google Sheets...');
+
+  try {
+    let pack = await syncFromAppsScript(todayKey);
+
+    if (!pack) {
+      const res = await fetch(
+        `${AI_WORKER_URL}/api/english-pack?lang=${encodeURIComponent(state.lang)}&date=${encodeURIComponent(todayKey)}&refresh=1&v=9`,
+        { cache: 'no-store' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        pack = normalizeRemotePack(data);
+        if (pack.words.length) state.dailyWords = pack.words;
+        if (pack.items.length) state.remoteItems = pack.items;
+        state.packSource = data?.source || 'api';
+      }
+    }
+
+    if (pack && (pack.words.length || pack.items.length)) {
+      localStorage.setItem(
+        DAILY_PACK_CACHE_KEY,
+        JSON.stringify({
+          dateKey: todayKey,
+          words: (state.dailyWords || []).slice(0, 50),
+          items: (state.remoteItems || []).slice(0, 200),
+        })
+      );
+      await hydrateMissingTranslationsFromAI();
+      state.quiz = { index: 0, score: 0, answered: false, questions: buildQuizQuestions() };
+      renderXP();
+      renderLessons();
+      renderFlashcard();
+      renderQuiz();
+      renderPhrasebook();
+      showToast(`Đã đồng bộ Sheet (${state.remoteItems.length || state.dailyWords.length} mục)`);
+    } else {
+      showToast('Không có dữ liệu từ Sheet');
+    }
+  } catch (err) {
+    showToast(`Lỗi đồng bộ Sheet: ${err?.message || 'error'}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📊 Kéo từ Sheet';
+    }
+  }
+}
+
 async function loadProgressFromAppsScript() {
   try {
     const res = await fetch(
@@ -1280,13 +1338,13 @@ function speak(text, rate = state.speed) {
         utter.rate = targetRate;
         const voice = pickEnglishVoice();
         if (voice) utter.voice = voice;
-        utter.onerror = () => showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
+        utter.onerror = () => showToast('Không thể phát âm thanh');
         window.speechSynthesis.speak(utter);
       } catch {
-        showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
+        showToast('Không thể phát âm thanh');
       }
     } else {
-      showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
+      showToast('Không thể phát âm thanh');
     }
   });
 }
@@ -1355,13 +1413,15 @@ function renderDailyWordsFeed() {
     ? 'API Live'
     : state.packSource === 'gas'
       ? 'Google Sheets (GAS)'
-      : state.packSource === 'ai-api'
-        ? 'AI Generated'
-        : state.packSource === 'cache'
-          ? 'API Cache'
-          : state.packSource === 'vocab-9000'
-            ? 'Vocab 9000 Fallback'
-            : `API Required${state.packError ? ` (${state.packError})` : ''}`;
+      : state.packSource === 'json-import'
+        ? 'JSON Import'
+        : state.packSource === 'ai-api'
+          ? 'AI Generated'
+          : state.packSource === 'cache'
+            ? 'API Cache'
+            : state.packSource === 'vocab-9000'
+              ? 'Vocab 9000 Fallback'
+              : `API Required${state.packError ? ` (${state.packError})` : ''}`;
 
   wrap.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
@@ -1370,6 +1430,9 @@ function renderDailyWordsFeed() {
         <p class="text-xs text-slate-400">${escapeHTML(t('daily_feed_desc'))} • <span class="font-mono text-cyan-300">${escapeHTML(state.dailyDateKey || getTodayKey())}</span> • <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300">${escapeHTML(sourceLabel)}</span></p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="btn-sync-sheet" onclick="syncFromSheetAction()" class="shrink-0 whitespace-nowrap rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition">📊 Kéo từ Sheet</button>
+        <button type="button" id="btn-import-json" onclick="triggerImportJSON()" class="shrink-0 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/50 transition">📥 Nhập JSON</button>
+        <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" onchange="importBackupJSON(event)" />
         <button type="button" onclick="shuffleDailyWords()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-800 bg-black/80 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50 transition">🔀 ${escapeHTML(t('daily_shuffle'))}</button>
         <button type="button" onclick="practiceAllDailyWords()" class="shrink-0 whitespace-nowrap rounded-xl ai-accent-btn px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 transition">⚡ ${escapeHTML(t('daily_mark_all'))}</button>
       </div>
@@ -1762,19 +1825,56 @@ function exportBackupJSON() {
   showToast(t('export_json'));
 }
 
+function triggerImportJSON() {
+  const input = document.getElementById('import-json-file');
+  if (!input) return;
+  input.value = '';
+  input.click();
+}
+
 function importBackupJSON(event) {
-  const file = event.target.files?.[0];
+  const file = event.target?.files?.[0];
   if (!file) return;
+
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       const parsed = JSON.parse(String(reader.result || '{}'));
-      if (parsed.state) Object.assign(state, parsed.state);
-      saveState();
+
+      if (parsed.state && typeof parsed.state === 'object') {
+        Object.assign(state, parsed.state, {
+          flashcards: Object.assign({ index: 0, flipped: false, status: {} }, parsed.state.flashcards || {}),
+          quiz: Object.assign({ index: 0, score: 0, answered: false, questions: [] }, parsed.state.quiz || {}),
+        });
+      }
+
+      const normalized = Array.isArray(parsed)
+        ? normalizeRemotePack({ items: parsed })
+        : normalizeRemotePack(parsed);
+
+      if (normalized.words.length) state.dailyWords = normalized.words;
+      if (normalized.items.length) state.remoteItems = normalized.items;
+
+      if (normalized.words.length || normalized.items.length) {
+        state.packSource = 'json-import';
+        state.dailyDateKey = parsed.date || getTodayKey();
+        localStorage.setItem(
+          DAILY_PACK_CACHE_KEY,
+          JSON.stringify({
+            dateKey: state.dailyDateKey,
+            words: (state.dailyWords || []).slice(0, 50),
+            items: (state.remoteItems || []).slice(0, 200),
+          })
+        );
+      }
+
+      saveState({ skipGasSync: true });
+      await hydrateMissingTranslationsFromAI();
+      state.quiz = { index: 0, score: 0, answered: false, questions: buildQuizQuestions() };
       applyI18n();
-      showToast(t('import_json'));
+      showToast('Nhập JSON thành công');
     } catch {
-      showToast('Invalid JSON');
+      showToast('File JSON không hợp lệ');
     }
   };
   reader.readAsText(file);
@@ -2037,4 +2137,3 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setTimeout(() => { if (!state.layout.manualOverride) aiDecideLayout(false); }, 1200);
 });
-
