@@ -21,7 +21,7 @@ const I18N = {
     export_layout: 'ສົ່ງອອກ Layout', reset_layout: 'ຣີເຊັດ',
     ai_cat_title: 'AI ຈັດໝວດໝູ່', ai_recategorize: 'ຈັດໝວດໝູ່ໃໝ່', ai_all_cat: 'AI ທັງໝົດ', ai_suggested_cat: 'AI ແນະນຳ',
     lesson_search_placeholder: 'ຄົ້ນຫາຄຳສັບ, ປະໂຫຍກ, IPA ຫຼື ຄຳແປ...', no_search_results: 'ບໍ່ພົບຄຳສັບທີ່ກົງກັບການຄົ້ນຫາ.',
-    daily_feed_title: 'ຟີດຄຳສັບແນະນຳປະຈຳວັນ (20 ຄຳ)', daily_feed_desc: 'ຄຳສັບ ແລະ ປະໂຫຍກທີ່ໃຊ້ໃນຊີວິດປະຈຳວັນ ໝຸນວຽນຕາມວັນທີ.',
+    daily_feed_title: 'ຟີດຄຳສັບແນະນຳປະຈຳວັນ', daily_feed_desc: 'ຄຳສັບ ແລະ ປະໂຫຍກທີ່ໃຊ້ໃນຊີວິດປະຈຳວັນ ໝຸນວຽນຕາມວັນທີ.',
     daily_shuffle: 'ສຸ່ມຊຸດໃໝ່', daily_mark_all: 'ຝຶກຄົບຊຸດ (+XP)',
     widget_names: { 'auto-layout-bar': 'ແຖບ AI Layout', 'xp-bar': 'ແຖບ XP', 'ai-dock': 'ແຖບຜູ້ຊ່ວຍ' },
     presets: { bento: 'Bento Grid', 'focus-study': 'Focus Study', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact Mobile', 'zen-reader': 'Zen Reader' },
@@ -37,7 +37,7 @@ const I18N = {
     status_known: 'จำได้', status_review: 'ทบทวน', status_new: 'ใหม่',
     quiz_title: 'แบบทดสอบโต้ตอบ', quiz_desc: 'คำถามปรนัยและการฟังเพื่อสะสม XP', score: 'คะแนน',
     listening_q: 'ฟังเสียงแล้วเลือกประโยคที่ถูกต้อง:', play_audio: 'เล่นเสียง', correct_msg: 'ถูกต้อง! +25 XP', wrong_msg: 'ยังไม่ถูก', next_q: 'ข้อถัดไป', restart_quiz: 'เริ่มใหม่',
-    pb_title: 'คลังประโยค', pb_desc: 'ค้นหา และ คัดลอก พร้อมแปลทัง4ภาษา', export_json: 'ส่งออก JSON', import_json: 'นำเข้า JSON',
+    pb_title: 'คลังประโยค', pb_desc: 'ค้นหาและคัดลอกพร้อมแปลทั้ง 4 ภาษา', export_json: 'ส่งออก JSON', import_json: 'นำเข้า JSON',
     search_placeholder: 'ค้นหาประโยค IPA หรือคำแปล...', all_categories: 'ทั้งหมด', copy: 'คัดลอก', copied: 'คัดลอกแล้ว!',
     ai_title: 'ติวเตอร์ภาษาอังกฤษ AI', ai_desc: 'สร้างประโยคฝึกพูดและคำอธิบายด้วย Gemini หรือโหมดออฟไลน์',
     ai_api_label: 'Gemini API Key (ไม่บังคับ)', ai_fallback_note: 'เก็บในเครื่องเท่านั้น หากไม่ใส่จะใช้ระบบออฟไลน์อัจฉริยะ', ai_topic_label: 'หัวข้อหรือคำถาม',
@@ -48,7 +48,7 @@ const I18N = {
     export_layout: 'ส่งออก Layout', reset_layout: 'รีเซ็ต',
     ai_cat_title: 'AI จัดหมวดหมู่', ai_recategorize: 'จัดหมวดหมู่ใหม่', ai_all_cat: 'AI ทั้งหมด', ai_suggested_cat: 'AI แนะนำ',
     lesson_search_placeholder: 'ค้นหาคำศัพท์ ประโยค IPA หรือคำแปล...', no_search_results: 'ไม่พบคำศัพท์ที่ตรงกับการค้นหา.',
-    daily_feed_title: 'ฟีดคำศัพท์แนะนำประจำวัน (20 คำ)', daily_feed_desc: 'คำศัพท์และวลีที่ใช้ในชีวิตประจำวัน หมุนเวียนตามวันที่.',
+    daily_feed_title: 'ฟีดคำศัพท์แนะนำประจำวัน', daily_feed_desc: 'คำศัพท์และวลีที่ใช้ในชีวิตประจำวัน หมุนเวียนตามวันที่.',
     daily_shuffle: 'สุ่มชุดใหม่', daily_mark_all: 'ฝึกครบชุด (+XP)',
     widget_names: { 'auto-layout-bar': 'แถบ AI Layout', 'xp-bar': 'แถบ XP', 'ai-dock': 'แถบผู้ช่วย' },
     presets: { bento: 'Bento Grid', 'focus-study': 'Focus Study', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact Mobile', 'zen-reader': 'Zen Reader' },
@@ -75,7 +75,7 @@ const I18N = {
     export_layout: 'Xuất Layout', reset_layout: 'Đặt lại',
     ai_cat_title: 'AI Phân Loại', ai_recategorize: 'Phân loại lại', ai_all_cat: 'AI Tất cả', ai_suggested_cat: 'AI Gợi ý',
     lesson_search_placeholder: 'Tìm từ vựng, câu, IPA hoặc bản dịch...', no_search_results: 'Không tìm thấy từ vựng phù hợp.',
-    daily_feed_title: 'Bảng từ vựng gợi ý hằng ngày (20 từ)', daily_feed_desc: 'Từ vựng và mẫu câu đời sống xoay vòng theo ngày.',
+    daily_feed_title: 'Bảng từ vựng gợi ý hằng ngày', daily_feed_desc: 'Từ vựng và mẫu câu đời sống xoay vòng theo ngày.',
     daily_shuffle: 'Đổi bộ mới', daily_mark_all: 'Đã học hết (+XP)',
     widget_names: { 'auto-layout-bar': 'Thanh AI Layout', 'xp-bar': 'Thanh XP', 'ai-dock': 'Thanh trợ lý' },
     presets: { bento: 'Bento Grid', 'focus-study': 'Focus Study', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact Mobile', 'zen-reader': 'Zen Reader' },
@@ -102,7 +102,7 @@ const I18N = {
     export_layout: 'Export Layout', reset_layout: 'Reset',
     ai_cat_title: 'AI Categories', ai_recategorize: 'Re-categorize', ai_all_cat: 'AI All', ai_suggested_cat: 'AI Suggested',
     lesson_search_placeholder: 'Search vocabulary, phrases, IPA, or meaning...', no_search_results: 'No matching vocabulary found.',
-    daily_feed_title: 'Daily Recommended Feed (20 Words)', daily_feed_desc: 'Everyday life vocabulary & phrases rotated daily.',
+    daily_feed_title: 'Daily Recommended Feed', daily_feed_desc: 'Everyday life vocabulary & phrases rotated daily.',
     daily_shuffle: 'Shuffle Set', daily_mark_all: 'Practice All (+XP)',
     widget_names: { 'auto-layout-bar': 'AI Layout Bar', 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
     presets: { bento: 'Bento Grid', 'focus-study': 'Focus Study', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact Mobile', 'zen-reader': 'Zen Reader' },
@@ -170,7 +170,6 @@ const DAILY_WORDS = [
   { id: 'dw-58', en: 'prepare', ipa: '/prɪˈper/', trans: { lo: 'ກະກຽມ', th: 'เตรียมตัว', vi: 'chuẩn bị', en: 'make ready in advance' } },
   { id: 'dw-59', en: 'request', ipa: '/rɪˈkwest/', trans: { lo: 'ຮ້ອງຂໍ / ຂໍຮ້ອງ', th: 'คำขอ / ขอ', vi: 'yêu cầu', en: 'ask politely for something' } },
   { id: 'dw-60', en: 'support', ipa: '/səˈpɔːrt/', trans: { lo: 'ສະໜັບສະໜູນ / ຊ່ວຍເຫຼືອ', th: 'สนับสนุน / ช่วยเหลือ', vi: 'hỗ trợ', en: 'help or encourage' } },
-
 ];
 
 const CATEGORIES = ['All', 'Greetings', 'Travel', 'Tech & IoT', 'Daily Life', 'Job Interviews'];
