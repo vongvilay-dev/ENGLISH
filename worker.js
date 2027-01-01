@@ -16,7 +16,6 @@ const ENGLISH_TOPICS = [
   "health dining directions",
 ];
 const DEFAULT_GEMINI_MODELS = [
-  "gemini-3.5-flash-lite",
   "gemini-2.5-flash",
   "gemini-3-flash-preview",
 ];
@@ -45,6 +44,10 @@ export default {
     const url = new URL(request.url);
 
     try {
+      if (url.pathname === "/api/gas" && (request.method === "GET" || request.method === "POST")) {
+        return handleGasProxy(request, url, env);
+      }
+
       if (url.pathname === "/api/tts" && (request.method === "GET" || request.method === "HEAD")) {
         return handleTtsProxy(request, url);
       }
@@ -125,6 +128,75 @@ export default {
     );
   },
 };
+
+function getGasExecUrl(env) {
+  return String(env?.GAS_EXEC_URL || "").trim();
+}
+
+async function callGasUpstream(env, queryObj = null, postBody = null) {
+  const baseUrl = getGasExecUrl(env);
+  if (!baseUrl) {
+    return { ok: false, status: 503, data: { ok: false, error: "GAS_EXEC_URL is not configured" } };
+  }
+
+  const target = new URL(baseUrl);
+  if (queryObj) {
+    for (const [k, v] of Object.entries(queryObj)) {
+      if (v !== undefined && v !== null && String(v) !== "") {
+        target.searchParams.set(k, String(v));
+      }
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(
+      target.toString(),
+      postBody
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(postBody),
+            redirect: "follow",
+            signal: controller.signal,
+          }
+        : {
+            method: "GET",
+            redirect: "follow",
+            signal: controller.signal,
+          }
+    );
+    clearTimeout(timer);
+    const rawText = await res.text();
+    try {
+      const data = JSON.parse(rawText);
+      return { ok: res.ok && data?.ok !== false, status: res.status || 200, data };
+    } catch {
+      return {
+        ok: false,
+        status: 502,
+        data: { ok: false, error: "Invalid JSON from Apps Script", raw: rawText.slice(0, 240) },
+      };
+    }
+  } catch (err) {
+    clearTimeout(timer);
+    return { ok: false, status: 502, data: { ok: false, error: err?.message || "GAS fetch failed" } };
+  }
+}
+
+async function handleGasProxy(request, url, env) {
+  if (request.method === "GET") {
+    const query = Object.fromEntries(url.searchParams.entries());
+    const result = await callGasUpstream(env, query, null);
+    return jsonOk(result.data, result.status);
+  }
+
+  const body = await parseJsonBody(request);
+  if (!body) return jsonErr("Invalid JSON body", 400);
+  const result = await callGasUpstream(env, null, body);
+  return jsonOk(result.data, result.status);
+}
 
 function hashText(str) {
   let h = 2166136261;
@@ -436,6 +508,23 @@ async function handleGetEnglishPack(url, env) {
     }
   }
 
+  if (getGasExecUrl(env)) {
+    const gasRes = await callGasUpstream(env, { action: "pack", lang, date: dateStr }, null);
+    if (gasRes.ok && (Array.isArray(gasRes.data?.items) || Array.isArray(gasRes.data?.dailyWords))) {
+      const gasPack = {
+        date: dateStr,
+        lang,
+        topic,
+        source: "google-apps-script",
+        words: gasRes.data.dailyWords || gasRes.data.items || [],
+        dailyWords: gasRes.data.dailyWords || gasRes.data.items || [],
+        items: gasRes.data.items || [],
+      };
+      await kvPut(env, key, JSON.stringify(gasPack), { expirationTtl: 60 * 30 }).catch(() => {});
+      return jsonOk(gasPack, 200);
+    }
+  }
+
   const pack = await buildAndCacheEnglishPack(env, dateStr, lang, force, topic, seedNum);
   return new Response(JSON.stringify(pack), {
     status: 200,
@@ -449,14 +538,10 @@ async function handleGetEnglishPack(url, env) {
 }
 
 function getGeminiModelCandidates(env) {
-  return Array.from(
-    new Set(
-      [
-        ...(env?.GEMINI_MODEL ? [String(env.GEMINI_MODEL).trim()] : []),
-        ...DEFAULT_GEMINI_MODELS,
-      ].filter(Boolean)
-    )
-  );
+  const mappedEnv = env?.GEMINI_MODEL
+    ? String(env.GEMINI_MODEL).trim().replace("gemini-3.5-flash-lite", "gemini-2.5-flash")
+    : "";
+  return Array.from(new Set([...(mappedEnv ? [mappedEnv] : []), ...DEFAULT_GEMINI_MODELS].filter(Boolean)));
 }
 
 async function handleBatchTranslate(request, env) {
