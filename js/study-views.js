@@ -65,7 +65,8 @@
 
   function getAllItemsSafe() {
     if (typeof window.getAllItems === 'function') {
-      return window.getAllItems() || [];
+      const res = window.getAllItems();
+      if (Array.isArray(res) && res.length) return res;
     }
     const base = Array.isArray(window.LESSONS) ? window.LESSONS : [];
     const daily = Array.isArray(window.DAILY_WORDS)
@@ -74,8 +75,9 @@
           id: String(w.id || '').startsWith('daily-') ? w.id : `daily-${w.id}`
         }))
       : [];
+    const remote = Array.isArray(window.remoteItems) ? window.remoteItems : [];
     const map = new Map();
-    [...base, ...daily].forEach((item, idx) => {
+    [...base, ...daily, ...remote].forEach((item, idx) => {
       const id = item && item.id ? String(item.id) : `item-${idx}`;
       if (!map.has(id)) map.set(id, { ...item, id });
     });
@@ -225,7 +227,9 @@
   }
 
   function triggerImportJSON() {
-    const input = document.getElementById('importBackupJSON');
+    const input =
+      document.getElementById('importBackupJSON') ||
+      document.getElementById('import-json-file');
     if (input) {
       input.click();
       return;
@@ -278,8 +282,8 @@
         localApplied = true;
       }
 
-      if (hasVocab && Array.isArray(window.remoteItems)) {
-        window.remoteItems = [...window.remoteItems, ...vocabRows];
+      if (hasVocab) {
+        window.remoteItems = [...(Array.isArray(window.remoteItems) ? window.remoteItems : []), ...vocabRows];
         renderAll();
         localApplied = true;
       }
@@ -304,8 +308,57 @@
     }
   }
 
+  function buildQuizQuestions(count = 10) {
+    const items = getAllItemsSafe();
+    if (!items.length) return [];
+
+    const lang = state.lang || 'lo';
+    const pool = items.slice().sort(() => Math.random() - 0.5);
+    const chosen = pool.slice(0, Math.min(count, pool.length));
+
+    return chosen.map((item, idx) => {
+      const prompt = item.en || item.term || item.word || item.id || `Q${idx + 1}`;
+      const answer =
+        (item.trans && item.trans[lang]) ||
+        item[lang] ||
+        item.meaning ||
+        item.lo ||
+        item.vi ||
+        prompt;
+
+      const distractors = items
+        .filter((x) => x !== item)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3)
+        .map(
+          (x) =>
+            (x.trans && x.trans[lang]) ||
+            x[lang] ||
+            x.meaning ||
+            x.lo ||
+            x.vi ||
+            x.en ||
+            'Option'
+        );
+
+      const options = Array.from(new Set([answer, ...distractors])).sort(
+        () => Math.random() - 0.5
+      );
+
+      return {
+        id: item.id || idx,
+        prompt,
+        answer,
+        options,
+        audioText: prompt
+      };
+    });
+  }
+
   function renderCategoryPills() {
-    const container = document.getElementById('categoryPills');
+    const container =
+      document.getElementById('categoryPills') ||
+      document.getElementById('category-pills');
     if (!container) return;
 
     const cats = getCategoriesSafe();
@@ -321,7 +374,9 @@
   }
 
   function renderLessons() {
-    const container = document.getElementById('lessonsList');
+    const container =
+      document.getElementById('lessonsList') ||
+      document.getElementById('lessons-grid');
     if (!container) return;
 
     const query = String(state.searchQuery || '').trim().toLowerCase();
@@ -358,7 +413,13 @@
       .map((item) => {
         const done = Boolean(progress[item.id]);
         const title = item.term || item.word || item.en || item.id;
-        const meaning = item[state.lang] || item.meaning || item.lo || item.vi || '';
+        const meaning =
+          (item.trans && item.trans[state.lang]) ||
+          item[state.lang] ||
+          item.meaning ||
+          item.lo ||
+          item.vi ||
+          '';
         const cat = item.category || 'General';
 
         return `
@@ -400,7 +461,9 @@
   }
 
   function renderQuiz() {
-    const container = document.getElementById('quizContainer');
+    const container =
+      document.getElementById('quizContainer') ||
+      document.getElementById('quiz-card');
     if (!container) return;
 
     const items = getAllItemsSafe();
@@ -409,26 +472,16 @@
       return;
     }
 
-    const target = items[Math.floor(Math.random() * items.length)];
-    const options = [target];
-    const pool = items.filter((x) => x.id !== target.id);
+    const questions = buildQuizQuestions(1);
+    const q = questions[0];
+    if (!q) return;
 
-    while (options.length < 4 && pool.length) {
-      const idx = Math.floor(Math.random() * pool.length);
-      options.push(pool.splice(idx, 1)[0]);
-    }
-    options.sort(() => Math.random() - 0.5);
-
-    const question = target.en || target.term || target.word || target.id;
     container.innerHTML = `
-      <div class="quiz-card" data-answer="${escapeHTML(target.id)}">
-        <div class="quiz-question">${escapeHTML(question)}</div>
+      <div class="quiz-card" data-answer="${escapeHTML(q.answer)}">
+        <div class="quiz-question">${escapeHTML(q.prompt)}</div>
         <div class="quiz-options">
-          ${options
-            .map((opt) => {
-              const text = opt[state.lang] || opt.meaning || opt.lo || opt.vi || opt.en || opt.id;
-              return `<button type="button" class="quiz-option" data-option-id="${escapeHTML(opt.id)}">${escapeHTML(text)}</button>`;
-            })
+          ${q.options
+            .map((text) => `<button type="button" class="quiz-option" data-option-value="${escapeHTML(text)}">${escapeHTML(text)}</button>`)
             .join('')}
         </div>
       </div>
@@ -476,6 +529,7 @@
     window.renderPhrasebook = function renderPhrasebook() {
       const container =
         document.getElementById('phrasebookList') ||
+        document.getElementById('phrasebook-list') ||
         document.getElementById('phrasebookContainer');
       if (!container) return;
 
@@ -514,7 +568,7 @@
     listenersBound = true;
 
     document.addEventListener('click', (e) => {
-      const pill = e.target.closest('#categoryPills [data-cat]');
+      const pill = e.target.closest('#categoryPills [data-cat], #category-pills [data-cat]');
       if (pill) {
         state.activeCategory = pill.dataset.cat || 'ALL';
         renderCategoryPills();
@@ -550,15 +604,15 @@
         return;
       }
 
-      const quizOpt = e.target.closest('.quiz-option[data-option-id]');
+      const quizOpt = e.target.closest('.quiz-option');
       if (quizOpt) {
         const card = quizOpt.closest('.quiz-card');
         if (!card || card.dataset.answered === '1') return;
         card.dataset.answered = '1';
 
-        const correctId = card.dataset.answer;
-        const pickedId = quizOpt.dataset.optionId;
-        const isCorrect = pickedId === correctId;
+        const correctAns = card.dataset.answer;
+        const pickedAns = quizOpt.dataset.optionValue || quizOpt.textContent;
+        const isCorrect = pickedAns === correctAns;
 
         state.quizStats = state.quizStats || { correct: 0, total: 0 };
         state.quizStats.total += 1;
@@ -569,15 +623,15 @@
           showToast('ຖືກຕ້ອງ! +15 XP');
         } else {
           quizOpt.classList.add('is-wrong');
-          const rightBtn = card.querySelector(`.quiz-option[data-option-id="${CSS.escape(correctId)}"]`);
-          if (rightBtn) rightBtn.classList.add('is-correct');
           showToast('ຍັງບໍ່ຖືກ ລອງໃໝ່ໃນຄຳຖາມຕໍ່ໄປ');
         }
         saveState();
       }
     });
 
-    const importInput = document.getElementById('importBackupJSON');
+    const importInput =
+      document.getElementById('importBackupJSON') ||
+      document.getElementById('import-json-file');
     if (importInput) {
       importInput.addEventListener('change', importBackupJSON);
     }
@@ -601,6 +655,7 @@
     }
   }
 
+  window.buildQuizQuestions = buildQuizQuestions;
   window.exportBackupJSON = exportBackupJSON;
   window.triggerImportJSON = triggerImportJSON;
   window.importBackupJSON = importBackupJSON;
