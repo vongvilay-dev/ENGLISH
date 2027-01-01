@@ -570,9 +570,9 @@ async function syncFromSheetAction() {
 
   if (btn) {
     btn.disabled = true;
-    btn.textContent = '⏳ Đang kéo Sheet...';
+    btn.textContent = '⏳ ກຳລັງດຶງ...';
   }
-  showToast('Đang kéo dữ liệu từ Google Sheets...');
+  showToast('ກຳລັງດຶງຂໍ້ມູນຈາກ Google Sheets...');
 
   try {
     let pack = await syncFromAppsScript(todayKey);
@@ -607,16 +607,16 @@ async function syncFromSheetAction() {
       renderFlashcard();
       renderQuiz();
       renderPhrasebook();
-      showToast(`Đã đồng bộ Sheet (${state.remoteItems.length || state.dailyWords.length} mục)`);
+      showToast(`ດຶງຈາກຊີດສຳເລັດ (${state.remoteItems.length || state.dailyWords.length} ລາຍການ)`);
     } else {
-      showToast('Không có dữ liệu từ Sheet');
+      showToast('ບໍ່ພົບຂໍ້ມູນໃນຊີດ');
     }
   } catch (err) {
-    showToast(`Lỗi đồng bộ Sheet: ${err?.message || 'error'}`);
+    showToast(`ດຶງບໍ່ສຳເລັດ: ${err?.message || 'error'}`);
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '📊 Kéo từ Sheet';
+      btn.textContent = '📊 ດຶງຈາກຊີດ';
     }
   }
 }
@@ -1338,13 +1338,13 @@ function speak(text, rate = state.speed) {
         utter.rate = targetRate;
         const voice = pickEnglishVoice();
         if (voice) utter.voice = voice;
-        utter.onerror = () => showToast('Không thể phát âm thanh');
+        utter.onerror = () => showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
         window.speechSynthesis.speak(utter);
       } catch {
-        showToast('Không thể phát âm thanh');
+        showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
       }
     } else {
-      showToast('Không thể phát âm thanh');
+      showToast('ບໍ່ສາມາດຫຼິ້ນສຽງໄດ້');
     }
   });
 }
@@ -1409,6 +1409,7 @@ function renderDailyWordsFeed() {
   const wrap = document.getElementById('daily-feed-section');
   if (!wrap) return;
   const words = state.dailyWords || [];
+  const dailyDesc = String(t('daily_feed_desc') || '').trim();
   const sourceLabel = state.packSource === 'api'
     ? 'API Live'
     : state.packSource === 'gas'
@@ -1427,12 +1428,13 @@ function renderDailyWordsFeed() {
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
       <div class="min-w-0">
         <h3 class="text-base font-bold text-white sm:text-lg">${escapeHTML(t('daily_feed_title'))}</h3>
-        <p class="text-xs text-slate-400">${escapeHTML(t('daily_feed_desc'))} • <span class="font-mono text-cyan-300">${escapeHTML(state.dailyDateKey || getTodayKey())}</span> • <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300">${escapeHTML(sourceLabel)}</span></p>
+        <p class="text-xs text-slate-400">
+          ${dailyDesc ? `${escapeHTML(dailyDesc)} • ` : ''}
+          <span class="font-mono text-cyan-300">${escapeHTML(state.dailyDateKey || getTodayKey())}</span> •
+          <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300">${escapeHTML(sourceLabel)}</span>
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="btn-sync-sheet" onclick="syncFromSheetAction()" class="shrink-0 whitespace-nowrap rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition">📊 Kéo từ Sheet</button>
-        <button type="button" id="btn-import-json" onclick="triggerImportJSON()" class="shrink-0 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/50 transition">📥 Nhập JSON</button>
-        <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" onchange="importBackupJSON(event)" />
         <button type="button" onclick="shuffleDailyWords()" class="shrink-0 whitespace-nowrap rounded-xl border border-slate-800 bg-black/80 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50 transition">🔀 ${escapeHTML(t('daily_shuffle'))}</button>
         <button type="button" onclick="practiceAllDailyWords()" class="shrink-0 whitespace-nowrap rounded-xl ai-accent-btn px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 transition">⚡ ${escapeHTML(t('daily_mark_all'))}</button>
       </div>
@@ -1872,9 +1874,9 @@ function importBackupJSON(event) {
       await hydrateMissingTranslationsFromAI();
       state.quiz = { index: 0, score: 0, answered: false, questions: buildQuizQuestions() };
       applyI18n();
-      showToast('Nhập JSON thành công');
+      showToast('ອິນຟອດ JSON ສຳເລັດ');
     } catch {
-      showToast('File JSON không hợp lệ');
+      showToast('ໄຟລ໌ JSON ບໍ່ຖືກຕ້ອງ');
     }
   };
   reader.readAsText(file);
