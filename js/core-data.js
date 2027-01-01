@@ -1,4 +1,3 @@
-
 const STORAGE_KEY = 'vong_english_studio_v1';
 const LAYOUT_STORAGE_KEY = 'vong_english_layout_v1';
 const DAILY_PACK_CACHE_KEY = 'vong_english_daily_pack_v9';
@@ -264,10 +263,10 @@ function getItemTrans(item) { return getItemTransForLang(item, state.lang); }
 function getItemNote(item) { return String(item?.note?.[state.lang] || item?.note?.en || item?.ipa || '').trim(); }
 
 function rerenderTranslatedViews() {
-  renderLessons();
-  renderFlashcard();
-  renderPhrasebook();
-  if (!state.quiz.answered && state.quiz.questions.length) renderQuiz();
+  if (typeof renderLessons === 'function') renderLessons();
+  if (typeof renderFlashcard === 'function') renderFlashcard();
+  if (typeof renderPhrasebook === 'function') renderPhrasebook();
+  if (!state.quiz.answered && state.quiz.questions.length && typeof renderQuiz === 'function') renderQuiz();
 }
 
 async function batchTranslateDynamic(texts, lang) {
@@ -295,8 +294,7 @@ async function batchTranslateDynamic(texts, lang) {
       const c = new AbortController();
       const tm = setTimeout(() => c.abort(), 2500);
       try {
-        const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`, { signal: c.signal });
-
+        const r = await fetch(`[https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$](https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$){encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(src)}`, { signal: c.signal });
         clearTimeout(tm);
         if (!r.ok) continue;
         const j = await r.json();
@@ -327,43 +325,81 @@ async function hydrateMissingTranslationsFromAI() {
   } finally { _autoTranslateRunning = false; }
 }
 
+function mapSheetCategory(catRaw, levelRaw) {
+  const c = String(catRaw || '').trim().toLowerCase();
+  if (['travel', 'journey'].includes(c)) return 'Travel';
+  if (['tech', 'work', 'business', 'study'].includes(c)) return 'Work & Tech';
+  if (['greetings', 'daily', 'food', 'lifestyle'].includes(c)) return 'Daily Life';
+  return levelRaw ? 'Phrases' : 'Daily Life';
+}
+
 function normalizeRemotePack(payload) {
-  const rawWords = Array.isArray(payload?.dailyWords) ? payload.dailyWords : Array.isArray(payload?.words) ? payload.words : Array.isArray(payload?.items) ? payload.items : [];
-  const words = rawWords.filter((w) => w && (w.en || w.word || w['Word (EN)'])).slice(0, 20).map((w, i) => {
-    const en = String(w.en ?? w.word ?? w['Word (EN)'] ?? '').trim();
+  const rawList = Array.isArray(payload?.dailyWords)
+    ? payload.dailyWords
+    : Array.isArray(payload?.words)
+      ? payload.words
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : Array.isArray(payload?.lessons)
+          ? payload.lessons
+          : [];
+
+  const rows = rawList.filter((r) => r && (r.en || r.word || r['Word (EN)'] || r['Daily Sentence (EN)']));
+  const validCategories = typeof CATEGORIES !== 'undefined' && Array.isArray(CATEGORIES)
+    ? CATEGORIES
+    : ['All', 'Daily Life', 'Travel', 'Work & Tech', 'Phrases'];
+
+  const words = rows.slice(0, 20).map((w, i) => {
+    const en = String(w.en ?? w.word ?? w['Word (EN)'] ?? w['Daily Sentence (EN)'] ?? '').trim();
     const ipa = String(w.ipa ?? w.IPA ?? '').trim();
     const transObj = typeof w.trans === 'object' && w.trans ? w.trans : {};
-    const noteText = String(w.note?.lo ?? w.note ?? w.Note ?? w.Level ?? ipa ?? '').trim();
+    const lo = String(transObj.lo ?? w['Lao Meaning'] ?? w['Lao Translation'] ?? w.Lao ?? w.LO ?? '').trim();
+    const th = String(transObj.th ?? w['Thai Meaning'] ?? w['Thai Translation'] ?? w.Thai ?? w.TH ?? '').trim();
+    const vi = String(transObj.vi ?? w['Vietnamese Meaning'] ?? w['Vietnamese Translation'] ?? w.Vietnamese ?? w.VI ?? '').trim();
+    const noteText = [w.POS, w.Level, w['Daily Sentence (EN)']].filter(Boolean).join(' • ') || String(w.note?.lo ?? w.note ?? w.Note ?? ipa ?? '').trim();
+
     return {
-      id: String(w.id ?? w.No ?? w._row ?? `api-dw-${i}`), en, ipa,
+      id: String(w.id ?? w.No ?? w._row ?? `sheet-dw-${i}`),
+      en,
+      ipa,
       image: String(w.image ?? w.Image ?? w.imageUrl ?? w.thumbnail ?? '').trim(),
-      category: String(w.category ?? w.Category ?? w.Level ?? 'Daily Life'),
-      trans: {
-        lo: String(transObj.lo ?? w.Lao ?? w.LO ?? w.meaning ?? w.translation ?? '').trim(),
-        th: String(transObj.th ?? w.Thai ?? w.TH ?? w.meaning ?? w.translation ?? '').trim(),
-        vi: String(transObj.vi ?? w.Vietnamese ?? w.VI ?? w.meaning ?? w.translation ?? '').trim(),
-        en: String(transObj.en ?? w.meaning ?? w.translation ?? en).trim(),
-      },
+      category: mapSheetCategory(w.category ?? w.Category, w.Level),
+      trans: { lo, th, vi, en },
       note: { lo: noteText, th: noteText, vi: noteText, en: noteText },
     };
   });
-  const rawItems = Array.isArray(payload?.items) ? payload.items : Array.isArray(payload?.lessons) ? payload.lessons : [];
-  const validCategories = typeof CATEGORIES !== 'undefined' && Array.isArray(CATEGORIES) ? CATEGORIES : ['All', 'Daily Life', 'Travel', 'Work & Tech', 'Phrases'];
-  const items = rawItems.filter((it) => it && (it.en || it.word || it['Word (EN)'])).map((it, i) => {
-    const en = String(it.en ?? it.word ?? it['Word (EN)']).trim();
+
+  const items = rows.map((it, i) => {
+    const word = String(it['Word (EN)'] ?? it.word ?? it.en ?? '').trim();
+    const sentence = String(it['Daily Sentence (EN)'] ?? '').trim();
+    const en = word || sentence;
     const transObj = typeof it.trans === 'object' && it.trans ? it.trans : {};
     const noteObj = typeof it.note === 'object' && it.note ? it.note : {};
-    const catRaw = String(it.category ?? it.Category ?? it.Level ?? 'Daily Life');
-    const noteFallback = String(noteObj.lo ?? it.note ?? it.Note ?? it.Level ?? it.ipa ?? it.IPA ?? '').trim();
+    const catMapped = mapSheetCategory(it.category ?? it.Category, it.Level);
+    const category = validCategories.includes(catMapped) ? catMapped : 'Daily Life';
+    const noteFallback = [it.POS, it.Level, sentence && word ? sentence : ''].filter(Boolean).join(' • ');
+
     return {
-      id: String(it.id ?? it.No ?? it._row ?? `api-it-${i}`),
-      category: validCategories.includes(catRaw) ? catRaw : 'Daily Life',
-      en, ipa: String(it.ipa ?? it.IPA ?? '').trim(),
+      id: String(it.id ?? it.No ?? it._row ?? `sheet-it-${i}`),
+      category,
+      en,
+      ipa: String(it.ipa ?? it.IPA ?? '').trim(),
       image: String(it.image ?? it.Image ?? it.imageUrl ?? it.thumbnail ?? '').trim(),
-      trans: { lo: String(transObj.lo ?? it.Lao ?? it.LO ?? '').trim(), th: String(transObj.th ?? it.Thai ?? it.TH ?? '').trim(), vi: String(transObj.vi ?? it.Vietnamese ?? it.VI ?? '').trim(), en: String(transObj.en ?? en).trim() },
-      note: { lo: String(noteObj.lo ?? noteFallback).trim(), th: String(noteObj.th ?? noteFallback).trim(), vi: String(noteObj.vi ?? noteFallback).trim(), en: String(noteObj.en ?? noteFallback).trim() },
+      trans: {
+        lo: String(transObj.lo ?? it['Lao Meaning'] ?? it['Lao Translation'] ?? it.Lao ?? it.LO ?? '').trim(),
+        th: String(transObj.th ?? it['Thai Meaning'] ?? it['Thai Translation'] ?? it.Thai ?? it.TH ?? '').trim(),
+        vi: String(transObj.vi ?? it['Vietnamese Meaning'] ?? it['Vietnamese Translation'] ?? it.Vietnamese ?? it.VI ?? '').trim(),
+        en,
+      },
+      note: {
+        lo: String(noteObj.lo ?? it['Lao Translation'] ?? noteFallback).trim(),
+        th: String(noteObj.th ?? it['Thai Translation'] ?? noteFallback).trim(),
+        vi: String(noteObj.vi ?? it['Vietnamese Translation'] ?? noteFallback).trim(),
+        en: String(noteObj.en ?? noteFallback).trim(),
+      },
     };
   });
+
   return { words, items };
 }
 
@@ -406,8 +442,12 @@ async function syncFromSheetAction() {
     if (pack && (pack.words.length || pack.items.length)) {
       localStorage.setItem(DAILY_PACK_CACHE_KEY, JSON.stringify({ dateKey: todayKey, words: (state.dailyWords || []).slice(0, 50), items: (state.remoteItems || []).slice(0, 200) }));
       await hydrateMissingTranslationsFromAI();
-      state.quiz = { index: 0, score: 0, answered: false, questions: buildQuizQuestions() };
-      renderXP(); renderLessons(); renderFlashcard(); renderQuiz(); renderPhrasebook();
+      state.quiz = { index: 0, score: 0, answered: false, questions: typeof buildQuizQuestions === 'function' ? buildQuizQuestions() : [] };
+      if (typeof renderXP === 'function') renderXP();
+      if (typeof renderLessons === 'function') renderLessons();
+      if (typeof renderFlashcard === 'function') renderFlashcard();
+      if (typeof renderQuiz === 'function') renderQuiz();
+      if (typeof renderPhrasebook === 'function') renderPhrasebook();
       showToast(`ດຶງຈາກຊີດສຳເລັດ (${state.remoteItems.length || state.dailyWords.length} ລາຍການ)`);
     } else showToast('ບໍ່ພົບຂໍ້ມູນໃນຊີດ');
   } catch (err) { showToast(`ດຶງບໍ່ສຳເລັດ: ${err?.message || 'error'}`); }
@@ -426,7 +466,7 @@ async function loadProgressFromAppsScript() {
     if (Array.isArray(p.practicedIds) && p.practicedIds.length > (state.practicedIds || []).length) {
       state.practicedIds = Array.from(new Set([...(state.practicedIds || []), ...p.practicedIds])); changed = true;
     }
-    if (changed) { saveState({ skipGasSync: true }); renderXP(); }
+    if (changed) { saveState({ skipGasSync: true }); if (typeof renderXP === 'function') renderXP(); }
   } catch {}
 }
 
