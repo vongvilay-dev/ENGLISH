@@ -1,6 +1,50 @@
 /* layout-audio.js */
+const STORAGE_KEY = window.STORAGE_KEY || 'study_app_state_v1';
+const LAYOUT_STORAGE_KEY = window.LAYOUT_STORAGE_KEY || 'vong_english_layout_v1';
+const AI_WORKER_URL = String(window.AI_WORKER_URL || '').replace(/\/+$/, '');
+
+window.I18N = window.I18N || {
+  en: {
+    subtitle: '4-language English learning workspace',
+    days: 'days',
+    practiced: 'practiced',
+    fc_known: 'known',
+    search_placeholder: 'Search...',
+    lesson_search_placeholder: 'Search lessons...',
+    ai_placeholder: 'Ask AI Tutor...',
+    export_layout: 'Export Layout',
+    presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
+    widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
+  },
+};
+
+let _audioUnlocked = false;
+let _ttsPlaySeq = 0;
+let _ttsKeepAliveTimer = null;
+let _ttsFallbackTimer = null;
+let _ttsAudioEl = null;
+let _ttsAudioBlobUrl = '';
+
+function getTodayKey() {
+  if (typeof window.getTodayKey === 'function' && window.getTodayKey !== getTodayKey) {
+    return window.getTodayKey();
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function escapeHTML(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function t(key) {
-  return I18N[state.lang]?.[key] ?? I18N.en?.[key] ?? key;
+  const lang = (window.state && window.state.lang) || 'lo';
+  const dict = window.I18N || {};
+  return dict[lang]?.[key] ?? dict.en?.[key] ?? key;
 }
 
 function callRenderFn(name) {
@@ -17,7 +61,10 @@ function callRenderFn(name) {
 function showToast(msg) {
   const toast = document.getElementById('toast');
   const text = document.getElementById('toast-text');
-  if (!toast || !text) return;
+  if (!toast || !text) {
+    console.log('[Toast]', msg);
+    return;
+  }
   text.textContent = msg;
   toast.classList.remove('opacity-0', 'translate-y-4');
   toast.classList.add('opacity-100', 'translate-y-0');
@@ -29,6 +76,21 @@ function showToast(msg) {
 }
 
 function loadState() {
+  const state = window.state || (window.state = {
+    lang: 'lo',
+    tab: 'lessons',
+    category: 'ALL',
+    speed: 1.0,
+    xp: 0,
+    streak: 1,
+    lastVisit: '',
+    practicedIds: [],
+    progress: {},
+    flashcards: { index: 0, flipped: false, status: {} },
+    quiz: { index: 0, score: 0, answered: false, questions: [] },
+    layout: { mode: 'bento', density: 'comfortable', accent: 'cyan-violet', hiddenWidgets: ['auto-layout-bar'] },
+    telemetry: { tabSwitches: 0, aiPrompts: 0, quizAnswers: 0, flashcardFlips: 0, sessionStart: Date.now(), lastActiveTab: 'lessons' },
+  });
   state.layout = state.layout || {};
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -69,6 +131,7 @@ function loadState() {
 }
 
 function saveState(opts = {}) {
+  const state = window.state || {};
   try {
     localStorage.setItem(
       STORAGE_KEY,
@@ -95,12 +158,14 @@ function saveState(opts = {}) {
 }
 
 function awardXP(amount) {
+  const state = window.state || (window.state = {});
   state.xp = (state.xp || 0) + amount;
   saveState();
   renderXP();
 }
 
 function renderXP() {
+  const state = window.state || {};
   const xp = state.xp || 0;
   const level = Math.floor(xp / 100) + 1;
   const inLevel = xp % 100;
@@ -124,6 +189,7 @@ function renderXP() {
 }
 
 function scoreLayoutsForContext() {
+  const state = window.state || {};
   const isMobile = window.innerWidth < 768;
   const dwellSec = Math.max(1, Math.round((Date.now() - (state.telemetry?.sessionStart || Date.now())) / 1000));
   const scores = { bento: 62, 'focus-study': 60, 'split-tutor': 58, 'compact-mobile': 55, 'zen-reader': 56 };
@@ -153,6 +219,7 @@ function scoreLayoutsForContext() {
 }
 
 function applyLayoutConfig() {
+  const state = window.state || {};
   const root = document.getElementById('ai-layout-root');
   const shell = document.getElementById('ai-workspace-shell');
   if (!root || !shell) return;
@@ -174,7 +241,8 @@ function applyLayoutConfig() {
     );
   });
   const badge = document.getElementById('active-layout-badge');
-  if (badge) badge.textContent = I18N[state.lang]?.presets?.[cfg.mode] || cfg.mode || 'bento';
+  const dict = window.I18N || {};
+  if (badge) badge.textContent = dict[state.lang]?.presets?.[cfg.mode] || cfg.mode || 'bento';
   const reasonInline = document.getElementById('ai-layout-reason-inline');
   if (reasonInline) reasonInline.textContent = cfg.lastReason || scoreLayoutsForContext().reason;
   renderLayoutPresetsRow();
@@ -182,9 +250,11 @@ function applyLayoutConfig() {
 }
 
 function aiDecideLayout(notify = false) {
+  const state = window.state || (window.state = {});
+  state.layout = state.layout || {};
   const decision = scoreLayoutsForContext();
   const preset =
-    LAYOUT_PRESETS?.[decision.mode] || {
+    (typeof LAYOUT_PRESETS !== 'undefined' && LAYOUT_PRESETS?.[decision.mode]) || {
       density: 'comfortable',
       accent: 'cyan-violet',
       order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'],
@@ -204,19 +274,25 @@ function aiDecideLayout(notify = false) {
   state.layout.hiddenWidgets = Array.from(merged);
   saveState({ skipGasSync: true });
   applyLayoutConfig();
-  if (notify) showToast(`AI Layout: ${I18N[state.lang]?.presets?.[decision.mode] || decision.mode} (${decision.score}%)`);
+  if (notify) {
+    const dict = window.I18N || {};
+    showToast(`AI Layout: ${dict[state.lang]?.presets?.[decision.mode] || decision.mode} (${decision.score}%)`);
+  }
 }
 
 function selectLayoutPreset(mode) {
-  const preset = LAYOUT_PRESETS?.[mode];
+  const state = window.state || (window.state = {});
+  state.layout = state.layout || {};
+  const preset = typeof LAYOUT_PRESETS !== 'undefined' ? LAYOUT_PRESETS?.[mode] : null;
   if (!preset) return;
+  const dict = window.I18N || {};
   Object.assign(state.layout, {
     mode,
     density: preset.density,
     accent: preset.accent,
     order: preset.order.slice(),
     manualOverride: true,
-    lastReason: `Manual preset: ${I18N[state.lang]?.presets?.[mode] || mode}`,
+    lastReason: `Manual preset: ${dict[state.lang]?.presets?.[mode] || mode}`,
     lastScore: 95,
   });
   const merged = new Set(preset.hiddenWidgets || []);
@@ -227,6 +303,8 @@ function selectLayoutPreset(mode) {
 }
 
 function setLayoutDensity(d) {
+  const state = window.state || (window.state = {});
+  state.layout = state.layout || {};
   state.layout.density = d;
   state.layout.manualOverride = true;
   saveState({ skipGasSync: true });
@@ -234,6 +312,8 @@ function setLayoutDensity(d) {
 }
 
 function setLayoutAccent(a) {
+  const state = window.state || (window.state = {});
+  state.layout = state.layout || {};
   state.layout.accent = a;
   state.layout.manualOverride = true;
   saveState({ skipGasSync: true });
@@ -242,6 +322,8 @@ function setLayoutAccent(a) {
 
 function toggleWidgetVisibility(id) {
   if (id === 'auto-layout-bar') return;
+  const state = window.state || (window.state = {});
+  state.layout = state.layout || {};
   const set = new Set(state.layout.hiddenWidgets || []);
   set.has(id) ? set.delete(id) : set.add(id);
   state.layout.hiddenWidgets = Array.from(set);
@@ -264,14 +346,16 @@ function toggleLayoutInspector(force) {
 }
 
 function renderLayoutPresetsRow() {
+  const state = window.state || {};
   const row = document.getElementById('layout-presets-row');
   if (!row || typeof LAYOUT_PRESETS === 'undefined') return;
-  const presets = I18N[state.lang]?.presets || I18N.en.presets;
+  const dict = window.I18N || {};
+  const presets = dict[state.lang]?.presets || dict.en?.presets || {};
   row.innerHTML = Object.keys(LAYOUT_PRESETS)
     .map(
       (key) =>
         `<button type="button" onclick="selectLayoutPreset('${key}')" class="shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-          state.layout.mode === key
+          state.layout?.mode === key
             ? 'ai-accent-btn text-white shadow'
             : 'border border-slate-800 bg-black/75 text-slate-300 hover:border-cyan-400/40'
         }">${escapeHTML(presets[key] || key)}</button>`
@@ -280,19 +364,21 @@ function renderLayoutPresetsRow() {
 }
 
 function renderLayoutInspector() {
+  const state = window.state || {};
   const decision = scoreLayoutsForContext();
   const scoreLine = document.getElementById('inspector-score-line');
   const rationale = document.getElementById('inspector-rationale');
   const densitySel = document.getElementById('layout-density-select');
   const accentSel = document.getElementById('layout-accent-select');
   const toggles = document.getElementById('layout-widget-toggles');
-  if (scoreLine) scoreLine.textContent = `Match score: ${state.layout.lastScore || decision.score}% • ${state.layout.manualOverride ? 'Manual' : 'AI Auto'}`;
-  if (rationale) rationale.textContent = state.layout.lastReason || decision.reason;
-  if (densitySel) densitySel.value = state.layout.density || 'comfortable';
-  if (accentSel) accentSel.value = state.layout.accent || 'cyan-violet';
+  if (scoreLine) scoreLine.textContent = `Match score: ${state.layout?.lastScore || decision.score}% • ${state.layout?.manualOverride ? 'Manual' : 'AI Auto'}`;
+  if (rationale) rationale.textContent = state.layout?.lastReason || decision.reason;
+  if (densitySel) densitySel.value = state.layout?.density || 'comfortable';
+  if (accentSel) accentSel.value = state.layout?.accent || 'cyan-violet';
   if (toggles) {
-    const names = I18N[state.lang]?.widget_names || I18N.en.widget_names;
-    const hidden = new Set(state.layout.hiddenWidgets || []);
+    const dict = window.I18N || {};
+    const names = dict[state.lang]?.widget_names || dict.en?.widget_names || {};
+    const hidden = new Set(state.layout?.hiddenWidgets || []);
     toggles.innerHTML = ['xp-bar', 'ai-dock']
       .map(
         (id) =>
@@ -307,6 +393,7 @@ function renderLayoutInspector() {
 }
 
 function exportLayoutJSON() {
+  const state = window.state || {};
   const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), layout: state.layout }, null, 2)], {
     type: 'application/json',
   });
@@ -317,6 +404,7 @@ function exportLayoutJSON() {
 }
 
 function applyI18n() {
+  const state = window.state || (window.state = { lang: 'lo' });
   document.documentElement.lang = state.lang;
   document.documentElement.dataset.lang = state.lang;
   const sub = document.getElementById('ui-subtitle');
@@ -352,6 +440,7 @@ function applyI18n() {
 }
 
 function openTab(tabName) {
+  const state = window.state || (window.state = {});
   state.tab = tabName;
   state.telemetry = state.telemetry || {};
   state.telemetry.tabSwitches = (state.telemetry.tabSwitches || 0) + 1;
@@ -371,7 +460,7 @@ function openTab(tabName) {
   if (typeof hydrateMissingTranslationsFromAI === 'function') {
     hydrateMissingTranslationsFromAI();
   }
-  state.layout.manualOverride ? applyLayoutConfig() : aiDecideLayout(false);
+  state.layout?.manualOverride ? applyLayoutConfig() : aiDecideLayout(false);
 }
 
 function unlockAudioOnce() {
@@ -438,6 +527,7 @@ function cleanSpeechText(text, maxLen = 360) {
 }
 
 async function playWorkerTTSAudio(text, rate, seq) {
+  if (!AI_WORKER_URL) throw new Error('Missing AI_WORKER_URL');
   const slow = rate < 0.85 ? '1' : '0';
   const parts = String(text).match(/[^.!?]+[.!?]?/g)?.map((s) => s.trim()).filter(Boolean) || [String(text)];
   for (const part of parts.slice(0, 3)) {
@@ -464,11 +554,11 @@ async function playWorkerTTSAudio(text, rate, seq) {
   }
 }
 
-function speak(text, rate = state.speed) {
+function speak(text, rate = window.state?.speed) {
   unlockAudioOnce();
   const clean = cleanSpeechText(text, 360);
   if (!clean) return;
-  const targetRate = Number(rate) || Number(state.speed) || 1.0;
+  const targetRate = Number(rate) || Number(window.state?.speed) || 1.0;
   stopAllAudio();
   const seq = _ttsPlaySeq;
   playWorkerTTSAudio(clean, targetRate, seq).catch(() => {
@@ -525,6 +615,7 @@ function bindGlobalSpeakDelegation() {
 }
 
 function setSpeed(speed) {
+  const state = window.state || (window.state = {});
   state.speed = speed;
   saveState({ skipGasSync: true });
   const n = document.getElementById('speed-normal');
@@ -532,3 +623,59 @@ function setSpeed(speed) {
   if (n) n.className = `speed-btn rounded-lg px-3 py-1.5 font-semibold transition ${speed === 1.0 ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-900'}`;
   if (s) s.className = `speed-btn rounded-lg px-3 py-1.5 font-semibold transition ${speed === 0.65 ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-900'}`;
 }
+
+window.flipFlashcard = window.flipFlashcard || function flipFlashcard() {
+  const inner = document.getElementById('flashcard-inner');
+  if (inner) {
+    inner.classList.toggle('rotate-y-180');
+    return;
+  }
+  const card = document.querySelector('#flashcardContainer .flashcard, #flashcardsList .flashcard');
+  if (card) card.classList.toggle('is-flipped');
+};
+
+window.prevFlashcard = window.prevFlashcard || function prevFlashcard() {
+  const btn = document.querySelector('[data-action="prev-flashcard"]');
+  if (btn) btn.click();
+};
+
+window.nextFlashcard = window.nextFlashcard || function nextFlashcard() {
+  const btn = document.querySelector('[data-action="next-flashcard"]');
+  if (btn) btn.click();
+};
+
+window.speakCurrentFlashcard = window.speakCurrentFlashcard || function speakCurrentFlashcard() {
+  const frontText = document.getElementById('fc-front-text')?.textContent?.trim();
+  if (frontText && typeof speak === 'function') speak(frontText);
+};
+
+window.markFlashcard = window.markFlashcard || function markFlashcard(status) {
+  const state = window.state || (window.state = {});
+  state.flashcards = state.flashcards || { index: 0, flipped: false, status: {} };
+  const frontText = document.getElementById('fc-front-text')?.textContent?.trim() || `fc-${state.flashcards.index || 0}`;
+  state.flashcards.status[frontText] = status;
+  saveState();
+  renderXP();
+  showToast(status === 'known' ? 'ໝາຍວ່າຈື່ແລ້ວ' : 'ໝາຍວ່າທົບທວນ');
+};
+
+window.loadState = loadState;
+window.saveState = saveState;
+window.awardXP = awardXP;
+window.renderXP = renderXP;
+window.applyLayoutConfig = applyLayoutConfig;
+window.aiDecideLayout = aiDecideLayout;
+window.selectLayoutPreset = selectLayoutPreset;
+window.setLayoutDensity = setLayoutDensity;
+window.setLayoutAccent = setLayoutAccent;
+window.toggleWidgetVisibility = toggleWidgetVisibility;
+window.resetLayoutConfig = resetLayoutConfig;
+window.toggleLayoutInspector = toggleLayoutInspector;
+window.exportLayoutJSON = exportLayoutJSON;
+window.applyI18n = applyI18n;
+window.openTab = openTab;
+window.stopAllAudio = stopAllAudio;
+window.speak = speak;
+window.speakAttr = speakAttr;
+window.bindGlobalSpeakDelegation = bindGlobalSpeakDelegation;
+window.setSpeed = setSpeed;
