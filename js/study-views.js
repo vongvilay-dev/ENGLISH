@@ -1,4 +1,3 @@
-/* study-views.js */
 (() => {
   const ALLOWED_STATE_KEYS = [
     'lang',
