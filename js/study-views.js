@@ -151,6 +151,12 @@
     }
 
     const safeState = sanitizeImportedState(parsedBackup.state || parsedBackup);
+    const vocabRows = Array.isArray(parsedBackup.vocabRows)
+      ? parsedBackup.vocabRows
+      : Array.isArray(parsedBackup.items)
+        ? parsedBackup.items
+        : [];
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
 
@@ -165,7 +171,8 @@
           importedAt: new Date().toISOString(),
           payload: {
             version: parsedBackup.version || 1,
-            state: safeState
+            state: safeState,
+            vocabRows
           }
         })
       });
@@ -199,6 +206,19 @@
     showToast('ສົ່ງອອກໄຟລ໌ JSON ສຳເລັດ');
   }
 
+  function triggerImportJSON() {
+    const input = document.getElementById('importBackupJSON');
+    if (input) {
+      input.click();
+      return;
+    }
+    const fallback = document.createElement('input');
+    fallback.type = 'file';
+    fallback.accept = 'application/json,.json';
+    fallback.addEventListener('change', importBackupJSON, { once: true });
+    fallback.click();
+  }
+
   async function importBackupJSON(fileOrEvent) {
     const file =
       fileOrEvent && fileOrEvent.target && fileOrEvent.target.files
@@ -217,6 +237,11 @@
       }
 
       Object.assign(state, safeState);
+      if (state.appsScriptUrl) {
+        try {
+          localStorage.setItem('apps_script_url', state.appsScriptUrl);
+        } catch (_) {}
+      }
       saveState();
       renderAll();
 
@@ -371,6 +396,43 @@
     `;
   }
 
+  if (typeof window.renderPhrasebook !== 'function') {
+    window.renderPhrasebook = function renderPhrasebook() {
+      const container =
+        document.getElementById('phrasebookList') ||
+        document.getElementById('phrasebookContainer');
+      if (!container) return;
+
+      const q = String(state.searchQuery || '').trim().toLowerCase();
+      const items = getAllItemsSafe().filter((item) => {
+        if (!q) return true;
+        return JSON.stringify(item).toLowerCase().includes(q);
+      });
+
+      container.innerHTML = items.length
+        ? items
+            .slice(0, 80)
+            .map((item) => {
+              const title = item.en || item.term || item.word || item.id;
+              const meaning =
+                item[state.lang] ||
+                (item.trans && item.trans[state.lang]) ||
+                item.meaning ||
+                item.lo ||
+                item.vi ||
+                '';
+              return `
+                <div class="phrase-item">
+                  <strong>${escapeHTML(title)}</strong>
+                  <div>${escapeHTML(meaning)}</div>
+                </div>
+              `;
+            })
+            .join('')
+        : `<div class="empty-state">ບໍ່ມີຂໍ້ມູນ Phrasebook</div>`;
+    };
+  }
+
   function bindEventsOnce() {
     if (listenersBound) return;
     listenersBound = true;
@@ -433,9 +495,13 @@
     renderCategoryPills();
     renderLessons();
     renderQuiz();
+    if (typeof window.renderPhrasebook === 'function') {
+      window.renderPhrasebook();
+    }
   }
 
   window.exportBackupJSON = exportBackupJSON;
+  window.triggerImportJSON = triggerImportJSON;
   window.importBackupJSON = importBackupJSON;
   window.pushImportToAppsScript = pushImportToAppsScript;
   window.markPracticed = markPracticed;
