@@ -79,9 +79,16 @@
         }))
       : [];
     const remote = Array.isArray(window.remoteItems) ? window.remoteItems : [];
+    const vocab9000 = Array.isArray(window.VOCAB_9000) ? window.VOCAB_9000 : [];
     const map = new Map();
-    [...base, ...daily, ...remote].forEach((item, idx) => {
-      const id = item && item.id ? String(item.id) : `item-${idx}`;
+    [...base, ...daily, ...remote, ...vocab9000].forEach((item, idx) => {
+      if (!item) return;
+      if (typeof item === 'string') {
+        const id = `v9k-${idx}`;
+        if (!map.has(id)) map.set(id, { id, en: item, category: 'Daily Life' });
+        return;
+      }
+      const id = item.id ? String(item.id) : `item-${idx}`;
       if (!map.has(id)) map.set(id, { ...item, id });
     });
     return Array.from(map.values());
@@ -739,6 +746,9 @@
     if (typeof window.renderPhrasebook === 'function') window.renderPhrasebook();
   }
 
+  window.getAllItemsSafe = getAllItemsSafe;
+  window.getCategoriesSafe = getCategoriesSafe;
+  window.getItemMeaning = getItemMeaning;
   window.buildQuizQuestions = buildQuizQuestions;
   window.exportBackupJSON = exportBackupJSON;
   window.triggerImportJSON = triggerImportJSON;
