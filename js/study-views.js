@@ -1,5 +1,7 @@
 (() => {
   const IMPORT_STORAGE_KEY = 'vong_english_imported_vocab_v1';
+  const IMPORT_BATCH_SIZE = 150;
+  const IMPORT_MIN_BATCH_SIZE = 25;
 
   const ALLOWED_STATE_KEYS = [
     'lang',
@@ -82,6 +84,10 @@
         val.Translations ||
         val.translations
     );
+  }
+
+  function sleepMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   function normalizeVocabItem(raw, fallbackIdx = 0) {
@@ -329,7 +335,6 @@
       }
     }
 
-    // ຮອງຮັບ JSON map object ເຊັ່ນ {"1": {...}, "2": {...}}
     const entries = Object.entries(parsed).filter(([, v]) => looksLikeVocabEntry(v));
     if (entries.length) {
       entries.sort(([a], [b]) => {
@@ -346,6 +351,97 @@
     return [];
   }
 
+  function isCache1To1100Payload(parsedBackup, vocabRows) {
+    if (parsedBackup && parsedBackup.overwriteRange === '1-1100') return true;
+    if (!Array.isArray(vocabRows) || vocabRows.length === 0) return false;
+    const nos = vocabRows
+      .map((r) => Number(r && (r.No ?? r.no)))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    if (!nos.length) return false;
+    const allInRange = nos.every((n) => n >= 1 && n <= 1100);
+    const hasMapKeys =
+      isPlainObject(parsedBackup) &&
+      !Array.isArray(parsedBackup.vocabRows) &&
+      !Array.isArray(parsedBackup.items) &&
+      !Array.isArray(parsedBackup.rows) &&
+      Object.keys(parsedBackup).some((k) => /^\d+$/.test(k));
+    return allInRange && (hasMapKeys || nos.length >= 50);
+  }
+
+  async function postAppsScriptJson(endpoint, bodyObj, timeoutMs = 25000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        signal: controller.signal,
+        body: JSON.stringify(bodyObj)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function postWithRetry(endpoint, bodyObj, retries = 3) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await postAppsScriptJson(endpoint, bodyObj);
+      } catch (err) {
+        lastErr = err;
+        if (attempt < retries) {
+          await sleepMs(1500 * Math.pow(2, attempt));
+        }
+      }
+    }
+    throw lastErr;
+  }
+
+  async function sendRowsInChunks(endpoint, rows, buildPayload, batchSize = IMPORT_BATCH_SIZE) {
+    let idx = 0;
+    let currentSize = batchSize;
+    let totalUpdated = 0;
+    let totalAppended = 0;
+    let totalAdded = 0;
+    let totalSkipped = 0;
+
+    while (idx < rows.length) {
+      const slice = rows.slice(idx, idx + currentSize);
+      try {
+        const res = await postWithRetry(endpoint, buildPayload(slice), 2);
+        if (res && res.ok === false) {
+          throw new Error(res.error || 'Apps Script returned ok:false');
+        }
+        totalUpdated += Number((res && res.updated) || 0);
+        totalAppended += Number((res && res.appended) || 0);
+        totalAdded += Number((res && res.added) || 0);
+        totalSkipped += Number((res && res.skippedDuplicates) || 0);
+        idx += slice.length;
+        currentSize = Math.min(batchSize, Math.max(currentSize, IMPORT_MIN_BATCH_SIZE));
+        await sleepMs(250);
+      } catch (err) {
+        if (currentSize > IMPORT_MIN_BATCH_SIZE) {
+          currentSize = Math.max(IMPORT_MIN_BATCH_SIZE, Math.floor(currentSize / 2));
+          console.warn(`Batch failed, shrinking chunk to ${currentSize}:`, err);
+          await sleepMs(1200);
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      updated: totalUpdated,
+      appended: totalAppended,
+      added: totalAdded,
+      skippedDuplicates: totalSkipped
+    };
+  }
+
   async function pushImportToAppsScript(parsedBackup, vocabRows) {
     const endpoint = getAppsScriptEndpoint();
     if (!endpoint) {
@@ -359,32 +455,49 @@
         : parsedBackup;
 
     const safeState = sanitizeImportedState(rawState);
+    const importedAt = new Date().toISOString();
+    const useOverwrite1To1100 = isCache1To1100Payload(parsedBackup, vocabRows);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          action: 'import_backup',
-          source: 'study-views.importBackupJSON',
-          importedAt: new Date().toISOString(),
-          payload: {
-            version: parsedBackup.version || 1,
-            state: safeState,
-            vocabRows
-          }
-        })
-      });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } finally {
-      clearTimeout(timer);
+    if (Object.keys(safeState).length > 0) {
+      await postWithRetry(endpoint, {
+        action: 'import_backup',
+        source: 'study-views.importBackupJSON',
+        importedAt,
+        payload: {
+          version: parsedBackup.version || 1,
+          state: safeState,
+          vocabRows: []
+        }
+      }, 2);
     }
+
+    if (!Array.isArray(vocabRows) || vocabRows.length === 0) {
+      return { ok: true, mode: 'state_only' };
+    }
+
+    if (useOverwrite1To1100) {
+      const rangeRes = await sendRowsInChunks(
+        endpoint,
+        vocabRows,
+        (chunk) => ({
+          action: 'overwrite_1_1100',
+          minNo: 1,
+          maxNo: 1100,
+          rows: chunk
+        })
+      );
+      return { ...rangeRes, mode: 'overwrite_1_1100' };
+    }
+
+    const bulkRes = await sendRowsInChunks(
+      endpoint,
+      vocabRows,
+      (chunk) => ({
+        action: 'bulk_save',
+        rows: chunk
+      })
+    );
+    return { ...bulkRes, mode: 'bulk_save' };
   }
 
   function exportBackupJSON() {
