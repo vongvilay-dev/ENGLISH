@@ -307,6 +307,17 @@
     ).trim();
   }
 
+  function getGasProxyEndpoint() {
+    const workerUrl = String(
+      window.AI_WORKER_URL ||
+        (typeof AI_WORKER_URL !== 'undefined' ? AI_WORKER_URL : '') ||
+        '[https://multi-app-api.saisathomevongvilay.workers.dev](https://multi-app-api.saisathomevongvilay.workers.dev)'
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    return workerUrl ? `${workerUrl}/api/gas` : '';
+  }
+
   function extractVocabRows(parsed) {
     if (Array.isArray(parsed)) {
       return parsed
@@ -368,7 +379,7 @@
     return allInRange && (hasMapKeys || nos.length >= 50);
   }
 
-  async function postAppsScriptJson(endpoint, bodyObj, timeoutMs = 25000) {
+  async function postAppsScriptJson(endpoint, bodyObj, timeoutMs = 45000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -385,22 +396,29 @@
     }
   }
 
-  async function postWithRetry(endpoint, bodyObj, retries = 3) {
+  async function postImportBatch(bodyObj) {
+    const proxyUrl = getGasProxyEndpoint();
+    const directUrl = getAppsScriptEndpoint();
+    const endpoints = [proxyUrl, directUrl].filter(Boolean);
+    if (!endpoints.length) {
+      return { ok: false, skipped: true, reason: 'missing_endpoint' };
+    }
+
     let lastErr;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
-        return await postAppsScriptJson(endpoint, bodyObj);
-      } catch (err) {
-        lastErr = err;
-        if (attempt < retries) {
-          await sleepMs(1500 * Math.pow(2, attempt));
+    for (const endpoint of endpoints) {
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        try {
+          return await postAppsScriptJson(endpoint, bodyObj, 45000);
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) await sleepMs(1500 * Math.pow(2, attempt));
         }
       }
     }
     throw lastErr;
   }
 
-  async function sendRowsInChunks(endpoint, rows, buildPayload, batchSize = IMPORT_BATCH_SIZE) {
+  async function sendRowsInChunks(rows, buildPayload, batchSize = IMPORT_BATCH_SIZE) {
     let idx = 0;
     let currentSize = batchSize;
     let totalUpdated = 0;
@@ -411,7 +429,8 @@
     while (idx < rows.length) {
       const slice = rows.slice(idx, idx + currentSize);
       try {
-        const res = await postWithRetry(endpoint, buildPayload(slice), 2);
+        const res = await postImportBatch(buildPayload(slice));
+        if (res && res.skipped) return res;
         if (res && res.ok === false) {
           throw new Error(res.error || 'Apps Script returned ok:false');
         }
@@ -443,8 +462,7 @@
   }
 
   async function pushImportToAppsScript(parsedBackup, vocabRows) {
-    const endpoint = getAppsScriptEndpoint();
-    if (!endpoint) {
+    if (!getGasProxyEndpoint() && !getAppsScriptEndpoint()) {
       return { ok: false, skipped: true, reason: 'missing_endpoint' };
     }
 
@@ -459,7 +477,7 @@
     const useOverwrite1To1100 = isCache1To1100Payload(parsedBackup, vocabRows);
 
     if (Object.keys(safeState).length > 0) {
-      await postWithRetry(endpoint, {
+      const stateRes = await postImportBatch({
         action: 'import_backup',
         source: 'study-views.importBackupJSON',
         importedAt,
@@ -468,7 +486,8 @@
           state: safeState,
           vocabRows: []
         }
-      }, 2);
+      });
+      if (stateRes && stateRes.skipped) return stateRes;
     }
 
     if (!Array.isArray(vocabRows) || vocabRows.length === 0) {
@@ -477,7 +496,6 @@
 
     if (useOverwrite1To1100) {
       const rangeRes = await sendRowsInChunks(
-        endpoint,
         vocabRows,
         (chunk) => ({
           action: 'overwrite_1_1100',
@@ -490,7 +508,6 @@
     }
 
     const bulkRes = await sendRowsInChunks(
-      endpoint,
       vocabRows,
       (chunk) => ({
         action: 'bulk_save',
