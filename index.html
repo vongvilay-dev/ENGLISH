@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vong English Studio</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="styles.css?v=20270102h" />
+  <link rel="stylesheet" href="styles.css?v=20270102j" />
   <style>
     :root {
       --vh: 1vh;
@@ -299,89 +299,17 @@
   </div>
 
   <script>
-    const CATEGORIES = ['All', 'Daily Life', 'Travel', 'Work & Tech', 'Phrases'];
-    const LAYOUT_PRESETS = {
-      bento: { density: 'comfortable', accent: 'cyan-violet', order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'], hiddenWidgets: ['auto-layout-bar', 'ai-dock'] },
-      'focus-study': { density: 'spacious', accent: 'emerald-cyan', order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'], hiddenWidgets: ['auto-layout-bar', 'ai-dock'] },
-      'split-tutor': { density: 'comfortable', accent: 'cyan-violet', order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'], hiddenWidgets: ['auto-layout-bar'] },
-      'compact-mobile': { density: 'compact', accent: 'amber-rose', order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'], hiddenWidgets: ['auto-layout-bar', 'ai-dock'] },
-      'zen-reader': { density: 'spacious', accent: 'emerald-cyan', order: ['auto-layout-bar', 'xp-bar', 'active-section', 'ai-dock'], hiddenWidgets: ['auto-layout-bar', 'xp-bar', 'ai-dock'] },
-    };
-    const I18N = {
-      lo: {
-        subtitle: 'ຫ້ອງຮຽນພາສາອັງກິດ 4 ພາສາ', days: 'ມື້', practiced: 'ຝຶກແລ້ວ', fc_known: 'ຈື່ແລ້ວ',
-        tab_lessons: 'ບົດຮຽນ', tab_flashcards: 'ບັດຄຳ', tab_quiz: 'ແບບທົດສອບ', tab_phrasebook: 'ຄັງປະໂຫຍກ', tab_ai: 'ຜູ້ຊ່ວຍ AI',
-        daily_feed_title: 'ຄຳສັບປະຈຳວັນ', daily_feed_desc: '', daily_shuffle: 'ໂຫຼດໃໝ່', daily_mark_all: 'ຝຶກທັງໝົດ',
-        listen: 'ຟັງ', mark_practiced: 'ບັນທຶກ', copy: 'ຄັດລອກ', copied: 'ຄັດລອກແລ້ວ',
-        all_categories: 'ທຸກໝວດ', search_placeholder: 'ຄົ້ນຫາ...', lesson_search_placeholder: 'ຄົ້ນຫາບົດຮຽນ...',
-        ai_placeholder: 'ພິມຄຳຖາມໃຫ້ AI...', ai_suggested_cat: 'AI ແນະນຳ', ai_cat_title: 'ຈັດໝວດ AI',
-        no_search_results: 'ບໍ່ພົບຂໍ້ມູນ', listening_q: 'ຟັງສຽງແລ້ວເລືອກຄຳຕອບ', play_audio: 'ຫຼິ້ນສຽງ',
-        next_q: 'ຂໍ້ຕໍ່ໄປ', restart_quiz: 'ເລີ່ມໃໝ່', correct_msg: 'ຖືກຕ້ອງ! +25 XP', wrong_msg: 'ຍັງບໍ່ຖືກ',
-        status_known: 'ຈື່ແລ້ວ', status_review: 'ທົບທວນ', status_new: 'ໃໝ່',
-        export_json: 'ສົ່ງອອກ JSON', import_json: 'ນຳເຂົ້າ JSON', export_layout: 'ສົ່ງອອກ Layout', reset_layout: 'ຣີເຊັດແລ້ວ',
-        cats: { All: 'ທຸກໝວດ', 'Daily Life': 'ຊີວິດປະຈຳວັນ', Travel: 'ການເດີນທາງ', 'Work & Tech': 'ວຽກ ແລະ ເທັກໂນໂລຊີ', Phrases: 'ປະໂຫຍກ' },
-        presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
-        widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
-      },
-      th: {
-        subtitle: 'พื้นที่เรียนภาษาอังกฤษ 4 ภาษา', days: 'วัน', practiced: 'ฝึกแล้ว', fc_known: 'จำได้',
-        tab_lessons: 'บทเรียน', tab_flashcards: 'แฟลชการ์ด', tab_quiz: 'ควิซ', tab_phrasebook: 'คลังประโยค', tab_ai: 'ติวเตอร์ AI',
-        daily_feed_title: 'คำศัพท์ประจำวัน', daily_feed_desc: '', daily_shuffle: 'รีเฟรช', daily_mark_all: 'ฝึกทั้งหมด',
-        listen: 'ฟัง', mark_practiced: 'บันทึก', copy: 'คัดลอก', copied: 'คัดลอกแล้ว',
-        all_categories: 'ทุกหมวด', search_placeholder: 'ค้นหา...', lesson_search_placeholder: 'ค้นหาบทเรียน...',
-        ai_placeholder: 'พิมพ์คำถามให้ AI...', ai_suggested_cat: 'AI แนะนำ', ai_cat_title: 'จัดหมวด AI',
-        no_search_results: 'ไม่พบข้อมูล', listening_q: 'ฟังเสียงแล้วเลือกคำตอบ', play_audio: 'เล่นเสียง',
-        next_q: 'ข้อถัดไป', restart_quiz: 'เริ่มใหม่', correct_msg: 'ถูกต้อง! +25 XP', wrong_msg: 'ยังไม่ถูก',
-        status_known: 'จำได้', status_review: 'ทบทวน', status_new: 'ใหม่',
-        export_json: 'ส่งออก JSON', import_json: 'นำเข้า JSON', export_layout: 'ส่งออก Layout', reset_layout: 'รีเซ็ตแล้ว',
-        cats: { All: 'ทุกหมวด', 'Daily Life': 'ชีวิตประจำวัน', Travel: 'การเดินทาง', 'Work & Tech': 'งานและเทคโนโลยี', Phrases: 'ประโยค' },
-        presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
-        widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
-      },
-      vi: {
-        subtitle: 'Không gian học tiếng Anh 4 ngôn ngữ', days: 'ngày', practiced: 'đã luyện', fc_known: 'đã nhớ',
-        tab_lessons: 'Bài học', tab_flashcards: 'Flashcard', tab_quiz: 'Trắc nghiệm', tab_phrasebook: 'Mẫu câu', tab_ai: 'Gia sư AI',
-        daily_feed_title: 'Từ vựng hôm nay', daily_feed_desc: '', daily_shuffle: 'Tải lại', daily_mark_all: 'Luyện hết',
-        listen: 'Nghe', mark_practiced: 'Đánh dấu', copy: 'Sao chép', copied: 'Đã sao chép',
-        all_categories: 'Tất cả', search_placeholder: 'Tìm kiếm...', lesson_search_placeholder: 'Tìm bài học...',
-        ai_placeholder: 'Hỏi gia sư AI...', ai_suggested_cat: 'AI gợi ý', ai_cat_title: 'Phân loại AI',
-        no_search_results: 'Không có kết quả', listening_q: 'Nghe và chọn đáp án', play_audio: 'Phát âm',
-        next_q: 'Câu tiếp', restart_quiz: 'Làm lại', correct_msg: 'Chính xác! +25 XP', wrong_msg: 'Chưa đúng',
-        status_known: 'Đã nhớ', status_review: 'Ôn lại', status_new: 'Mới',
-        export_json: 'Xuất JSON', import_json: 'Nhập JSON', export_layout: 'Xuất Layout', reset_layout: 'Đã đặt lại',
-        cats: { All: 'Tất cả', 'Daily Life': 'Đời sống', Travel: 'Du lịch', 'Work & Tech': 'Công việc & Công nghệ', Phrases: 'Mẫu câu' },
-        presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
-        widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
-      },
-      en: {
-        subtitle: '4-language English learning workspace', days: 'days', practiced: 'practiced', fc_known: 'known',
-        tab_lessons: 'Lessons', tab_flashcards: 'Flashcards', tab_quiz: 'Quiz', tab_phrasebook: 'Phrasebook', tab_ai: 'AI Tutor',
-        daily_feed_title: 'Daily Words', daily_feed_desc: '', daily_shuffle: 'Refresh', daily_mark_all: 'Practice All',
-        listen: 'Listen', mark_practiced: 'Mark', copy: 'Copy', copied: 'Copied',
-        all_categories: 'All', search_placeholder: 'Search...', lesson_search_placeholder: 'Search lessons...',
-        ai_placeholder: 'Ask AI Tutor...', ai_suggested_cat: 'AI Suggested', ai_cat_title: 'AI Categorizer',
-        no_search_results: 'No results', listening_q: 'Listen and pick the answer', play_audio: 'Play Audio',
-        next_q: 'Next', restart_quiz: 'Restart', correct_msg: 'Correct! +25 XP', wrong_msg: 'Incorrect',
-        status_known: 'Known', status_review: 'Review', status_new: 'New',
-        export_json: 'Export JSON', import_json: 'Import JSON', export_layout: 'Export Layout', reset_layout: 'Reset',
-        cats: { All: 'All', 'Daily Life': 'Daily Life', Travel: 'Travel', 'Work & Tech': 'Work & Tech', Phrases: 'Phrases' },
-        presets: { bento: 'Bento', 'focus-study': 'Focus', 'split-tutor': 'Split Tutor', 'compact-mobile': 'Compact', 'zen-reader': 'Zen' },
-        widget_names: { 'xp-bar': 'XP Bar', 'ai-dock': 'AI Dock' },
-      },
-    };
-    window.I18N = I18N;
-  </script>
-
-  <script>
     window.APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyoirWAGJaK6m8q4uoEisA9NKhBlkwwx-4_52XEURn4os6OuNd4s5YzgMrQjXCrMOFk/exec';
+    window.AI_WORKER_URL = 'https://multi-app-api.saisathomevongvilay.workers.dev';
     try {
       localStorage.setItem('apps_script_url', window.APPS_SCRIPT_URL);
     } catch (_) {}
     window.VOCAB_9000 = window.VOCAB_9000 || [];
   </script>
-  <script src="js/core-data.js?v=20270102h"></script>
-  <script src="js/study-views.js?v=20270102h"></script>
-  <script src="js/layout-audio.js?v=20270102h"></script>
-  <script src="js/ai-init.js?v=20270102h"></script>
+  <script src="js/core-data.js?v=20270102j"></script>
+  <script src="js/data.js?v=20270102j"></script>
+  <script src="js/study-views.js?v=20270102j"></script>
+  <script src="js/layout-audio.js?v=20270102j"></script>
+  <script src="js/ai-init.js?v=20270102j"></script>
 </body>
 </html>
