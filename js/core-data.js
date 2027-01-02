@@ -3,7 +3,7 @@ const LAYOUT_STORAGE_KEY = 'vong_english_layout_v1';
 const DAILY_PACK_CACHE_KEY = 'vong_english_daily_pack_v9';
 const TOPIC_IMG_CACHE_KEY = 'vong_topic_img_cache_v4';
 const TRANS_CACHE_KEY = 'vong_trans_cache_v2';
-const AI_WORKER_URL = 'https://multi-app-api.saisathomevongvilay.workers.dev';
+const AI_WORKER_URL = window.AI_WORKER_URL || 'https://multi-app-api.saisathomevongvilay.workers.dev';
 const GAS_USER_ID = 'vong-english-default';
 const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
 
@@ -20,7 +20,7 @@ let _autoTranslateRunning = false;
 let _audioUnlocked = false;
 let _gasSyncTimer = null;
 
-const state = {
+const state = window.state || (window.state = {
   lang: 'lo',
   tab: 'lessons',
   category: 'All',
@@ -57,7 +57,7 @@ const state = {
     sessionStart: Date.now(),
     lastActiveTab: 'lessons',
   },
-};
+});
 
 function getTodayKey() {
   const now = new Date();
