@@ -1,4 +1,6 @@
 (() => {
+  const IMPORT_STORAGE_KEY = 'vong_english_imported_vocab_v1';
+
   const ALLOWED_STATE_KEYS = [
     'lang',
     'voiceLang',
@@ -65,6 +67,121 @@
     }
   }
 
+  function isPlainObject(val) {
+    return val !== null && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function looksLikeVocabEntry(val) {
+    if (!isPlainObject(val)) return false;
+    return Boolean(
+      val['Word (EN)'] ||
+        val.word ||
+        val.en ||
+        val.term ||
+        val.English ||
+        val.Translations ||
+        val.translations
+    );
+  }
+
+  function normalizeVocabItem(raw, fallbackIdx = 0) {
+    if (typeof raw === 'string') {
+      const word = raw.trim();
+      return {
+        id: `remote-${fallbackIdx + 1}`,
+        en: word,
+        word,
+        category: 'Daily'
+      };
+    }
+    if (!isPlainObject(raw)) return null;
+
+    const transObj = isPlainObject(raw.Translations)
+      ? raw.Translations
+      : isPlainObject(raw.translations)
+        ? raw.translations
+        : {};
+
+    const en = String(
+      raw.en || raw['Word (EN)'] || raw.word || raw.term || raw.English || ''
+    ).trim();
+    if (!en) return null;
+
+    const no = Number(raw.No ?? raw.no ?? fallbackIdx + 1);
+    const id = raw.id
+      ? String(raw.id)
+      : Number.isFinite(no) && no > 0
+        ? `vocab-${no}`
+        : `remote-${fallbackIdx + 1}`;
+
+    const lo = String(
+      raw.lo || raw['Lao Meaning'] || (transObj.lo && transObj.lo.word) || ''
+    ).trim();
+    const th = String(
+      raw.th || raw['Thai Meaning'] || (transObj.th && transObj.th.word) || ''
+    ).trim();
+    const vi = String(
+      raw.vi || raw['Vietnamese Meaning'] || (transObj.vi && transObj.vi.word) || ''
+    ).trim();
+
+    const sentenceEn = String(
+      raw.exampleEn || raw['Daily Sentence (EN)'] || (transObj.en && transObj.en.sentence) || ''
+    ).trim();
+    const sentenceLo = String(
+      raw.exampleLo || raw['Lao Translation'] || (transObj.lo && transObj.lo.sentence) || ''
+    ).trim();
+    const sentenceTh = String(
+      raw.exampleTh || raw['Thai Translation'] || (transObj.th && transObj.th.sentence) || ''
+    ).trim();
+    const sentenceVi = String(
+      raw.exampleVi || raw['Vietnamese Translation'] || (transObj.vi && transObj.vi.sentence) || ''
+    ).trim();
+
+    const category = String(
+      raw.category || raw.Category || raw['Sentence Category'] || 'Daily'
+    ).trim();
+
+    return {
+      ...raw,
+      id,
+      No: Number.isFinite(no) && no > 0 ? no : fallbackIdx + 1,
+      en,
+      word: en,
+      ipa: String(raw.ipa ?? raw.IPA ?? '').trim(),
+      pos: String(raw.pos ?? raw.POS ?? '').trim(),
+      level: String(raw.level ?? raw.Level ?? 'A1').trim(),
+      category,
+      lo,
+      th,
+      vi,
+      trans: {
+        ...(isPlainObject(raw.trans) ? raw.trans : {}),
+        en: en,
+        lo: lo || (raw.trans && raw.trans.lo) || '',
+        th: th || (raw.trans && raw.trans.th) || '',
+        vi: vi || (raw.trans && raw.trans.vi) || ''
+      },
+      examples: {
+        en: sentenceEn,
+        lo: sentenceLo,
+        th: sentenceTh,
+        vi: sentenceVi
+      }
+    };
+  }
+
+  function loadPersistedRemoteItems() {
+    try {
+      const saved = localStorage.getItem(IMPORT_STORAGE_KEY);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      const rows = extractVocabRows(parsed);
+      if (rows.length) {
+        window.remoteItems = rows;
+      }
+    } catch (_) {}
+  }
+
   function getAllItemsSafe() {
     if (typeof window.getAllItems === 'function') {
       const res = window.getAllItems();
@@ -80,6 +197,7 @@
     const remote = Array.isArray(window.remoteItems) ? window.remoteItems : [];
     const vocab9000 = Array.isArray(window.VOCAB_9000) ? window.VOCAB_9000 : [];
     const map = new Map();
+
     [...base, ...daily, ...remote, ...vocab9000].forEach((item, idx) => {
       if (!item) return;
       if (typeof item === 'string') {
@@ -87,9 +205,11 @@
         if (!map.has(id)) map.set(id, { id, en: item, category: 'Daily Life' });
         return;
       }
-      const id = item.id ? String(item.id) : `item-${idx}`;
-      if (!map.has(id)) map.set(id, { ...item, id });
+      const norm = normalizeVocabItem(item, idx) || item;
+      const id = norm.id ? String(norm.id) : `item-${idx}`;
+      if (!map.has(id)) map.set(id, { ...norm, id });
     });
+
     return Array.from(map.values());
   }
 
@@ -110,6 +230,7 @@
     return (
       (item.trans && item.trans[lang]) ||
       item[lang] ||
+      item[`${lang === 'lo' ? 'Lao' : lang === 'th' ? 'Thai' : 'Vietnamese'} Meaning`] ||
       item.meaning ||
       (item.trans && item.trans.lo) ||
       item.lo ||
@@ -125,10 +246,6 @@
       return window.speakAttr(text);
     }
     return `data-speak="${encodeURIComponent(String(text || ''))}"`;
-  }
-
-  function isPlainObject(val) {
-    return val !== null && typeof val === 'object' && !Array.isArray(val);
   }
 
   function sanitizeImportedState(rawState = {}) {
@@ -185,19 +302,51 @@
   }
 
   function extractVocabRows(parsed) {
-    if (!isPlainObject(parsed)) return [];
-    if (Array.isArray(parsed.vocabRows)) return parsed.vocabRows;
-    if (Array.isArray(parsed.items)) return parsed.items;
-    if (Array.isArray(parsed.rows)) return parsed.rows;
-    if (isPlainObject(parsed.payload)) {
-      if (Array.isArray(parsed.payload.vocabRows)) return parsed.payload.vocabRows;
-      if (Array.isArray(parsed.payload.items)) return parsed.payload.items;
-      if (Array.isArray(parsed.payload.rows)) return parsed.payload.rows;
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((item, idx) => normalizeVocabItem(item, idx))
+        .filter(Boolean);
     }
+    if (!isPlainObject(parsed)) return [];
+
+    const buckets = [
+      parsed.vocabRows,
+      parsed.items,
+      parsed.rows,
+      parsed.words,
+      parsed.dailyWords,
+      parsed.lessons,
+      isPlainObject(parsed.payload) ? parsed.payload.vocabRows : null,
+      isPlainObject(parsed.payload) ? parsed.payload.items : null,
+      isPlainObject(parsed.payload) ? parsed.payload.rows : null,
+      isPlainObject(parsed.payload) ? parsed.payload.words : null,
+      isPlainObject(parsed.payload) ? parsed.payload.dailyWords : null
+    ];
+
+    for (const arr of buckets) {
+      if (Array.isArray(arr) && arr.length) {
+        return arr.map((item, idx) => normalizeVocabItem(item, idx)).filter(Boolean);
+      }
+    }
+
+    // ຮອງຮັບ JSON map object ເຊັ່ນ {"1": {...}, "2": {...}}
+    const entries = Object.entries(parsed).filter(([, v]) => looksLikeVocabEntry(v));
+    if (entries.length) {
+      entries.sort(([a], [b]) => {
+        const na = Number(a);
+        const nb = Number(b);
+        if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+        return String(a).localeCompare(String(b));
+      });
+      return entries
+        .map(([k, v], idx) => normalizeVocabItem({ No: Number(k) || idx + 1, ...v }, idx))
+        .filter(Boolean);
+    }
+
     return [];
   }
 
-  async function pushImportToAppsScript(parsedBackup) {
+  async function pushImportToAppsScript(parsedBackup, vocabRows) {
     const endpoint = getAppsScriptEndpoint();
     if (!endpoint) {
       return { ok: false, skipped: true, reason: 'missing_endpoint' };
@@ -210,7 +359,6 @@
         : parsedBackup;
 
     const safeState = sanitizeImportedState(rawState);
-    const vocabRows = extractVocabRows(parsedBackup);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
@@ -243,7 +391,8 @@
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
-      state: sanitizeImportedState(state)
+      state: sanitizeImportedState(state),
+      vocabRows: Array.isArray(window.remoteItems) ? window.remoteItems : []
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8'
@@ -310,28 +459,56 @@
           } catch (_) {}
         }
         saveState();
-        renderAll();
         localApplied = true;
       }
 
       if (hasVocab) {
-        window.remoteItems = [...(Array.isArray(window.remoteItems) ? window.remoteItems : []), ...vocabRows];
-        renderAll();
+        const existing = Array.isArray(window.remoteItems) ? window.remoteItems : [];
+        const mergedMap = new Map();
+
+        existing.forEach((item, idx) => {
+          const norm = normalizeVocabItem(item, idx);
+          if (!norm) return;
+          mergedMap.set(norm.en.toLowerCase(), norm);
+        });
+
+        vocabRows.forEach((row) => {
+          const key = String(row.en || '').toLowerCase();
+          if (!key) return;
+          mergedMap.set(key, { ...(mergedMap.get(key) || {}), ...row });
+        });
+
+        const merged = Array.from(mergedMap.values()).sort(
+          (a, b) => (Number(a.No) || 0) - (Number(b.No) || 0)
+        );
+        window.remoteItems = merged;
+
+        try {
+          localStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify(merged));
+        } catch (_) {}
+
         localApplied = true;
       }
 
-      const syncRes = await pushImportToAppsScript(parsed);
-      if (syncRes && syncRes.skipped) {
-        showToast('ອິມພອດໃນເຄື່ອງແລ້ວ (ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ URL Apps Script)');
-      } else {
-        showToast('ອິມພອດ ແລະ ບັນທຶກລົງ Google Sheets ສຳເລັດ');
+      renderAll();
+
+      try {
+        const syncRes = await pushImportToAppsScript(parsed, vocabRows);
+        if (syncRes && syncRes.skipped) {
+          showToast(`ອິມພອດ ${vocabRows.length} ຄຳສັບໃນເຄື່ອງແລ້ວ (ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ Apps Script)`);
+        } else {
+          showToast(`ອິມພອດ ${vocabRows.length} ຄຳສັບ ແລະ ບັນທຶກລົງ Google Sheets ສຳເລັດ`);
+        }
+      } catch (syncErr) {
+        console.warn('pushImportToAppsScript failed:', syncErr);
+        showToast(`ອິມພອດ ${vocabRows.length} ຄຳສັບໃນເຄື່ອງແລ້ວ ແຕ່ສົ່ງໄປ Google Sheets ບໍ່ສຳເລັດ`);
       }
     } catch (err) {
       console.error('importBackupJSON error:', err);
       showToast(
         localApplied
           ? 'ອິມພອດໃນເຄື່ອງແລ້ວ ແຕ່ສົ່ງໄປ Google Sheets ບໍ່ສຳເລັດ'
-          : `ອິມພອດ JSON ບໍ່ສຳເລັດ: ${err.message || err}`
+          : `ນຳເຂົ້າ JSON ບໍ່ສຳເລັດ: ${err.message || err}`
       );
     } finally {
       if (fileOrEvent && fileOrEvent.target) {
@@ -759,9 +936,14 @@
   window.renderQuiz = renderQuiz;
   window.renderAll = renderAll;
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', renderAll);
-  } else {
+  function boot() {
+    loadPersistedRemoteItems();
     renderAll();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
   }
 })();
